@@ -1,0 +1,28 @@
+﻿<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Consolidation — Stock et production</title>
+<link rel="stylesheet" href="shared/styles.css">
+<link rel="stylesheet" href="shared/suite.css">
+<style>
+#unitbar{display:flex;flex-wrap:wrap;gap:4px;padding:8px 14px;background:var(--th);border-bottom:1px solid var(--line)}
+#unitbar button{padding:5px 10px;font-size:12px}
+#unitbar button.on{background:var(--ac);color:var(--on);border-color:var(--ac)}
+</style>
+</head><body data-consolidation="1">
+<h1>Consolidation</h1>
+<div id="suite"></div>
+<div id="unitbar"></div>
+<nav id="nav"></nav><div id="msg" role="status"></div><main id="app"></main><div id="print"></div>
+<script src="shared/xlsx.full.min.js"></script>
+<script src="shared/app-config.js"></script>
+<script src="shared/app-core.js"></script>
+<script src="shared/app-mousse.js"></script>
+<script src="shared/app-filters.js"></script>
+<script src="shared/app-ui.js"></script>
+<script src="shared/i18n.js"></script>
+<script>
+document.getElementById('unitbar').innerHTML =
+  '<button data-key="consolidation" onclick="APPSUITE.switchTo(\'consolidation\')">Consolidation</button>' +
+  UNITS.map(u => '<button data-key="' + u.key + '" onclick="APPSUITE.switchTo(\'' + u.key + '\')">' + u.title + '</button>').join('');
+document.querySelector('#unitbar button').classList.add('on');
+</script>
+</body></html>

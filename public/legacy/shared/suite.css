@@ -1,0 +1,5 @@
+/* Barre de navigation entre les applications de la suite */
+#suite{display:flex;flex-wrap:wrap;gap:4px;padding:6px 14px;background:var(--card);border-bottom:1px solid var(--line);font-size:12px}
+#suite a{color:var(--soft);text-decoration:none;padding:4px 10px;border-radius:6px}
+#suite a:hover{background:var(--th);color:var(--ink)}
+#suite a.on{background:var(--ac);color:var(--on);font-weight:600}
