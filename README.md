@@ -1,6 +1,7 @@
 # GSApp (React shell + original application)
 
     npm install
+    npm run build
     npm run dev
 
 - `src/` is the React + TypeScript shell.
