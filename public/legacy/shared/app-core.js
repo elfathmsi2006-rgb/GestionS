@@ -1,4 +1,4 @@
-﻿
+
 const KEY='stockOuate1',T={mp:'Matière première',pf:'Produit fini',dr:'Déchet recyclable'};
 let _ACFG=(window.APP_CONFIG||{}); let _APP_MODULES=_ACFG.modules?new Set(_ACFG.modules):null;
 let db={art:[],doc:[],n:1},tab=_ACFG.home||'Tableau de bord',lines=[],pLines=[],pNR=[],ok=true;
@@ -20,6 +20,11 @@ const NET=location.protocol.startsWith('http')&&!_ACFG.localOnly,SKEY='stockSess
 function sauverSession(){try{sessionStorage.setItem(SKEY,JSON.stringify({token,moi}))}catch(e){}}
 function chargerSession(){try{const s=JSON.parse(sessionStorage.getItem(SKEY));if(s&&s.token&&s.moi){token=s.token;moi=s.moi}}catch(e){}}
 function oublierSession(){try{sessionStorage.removeItem(SKEY)}catch(e){}token='';moi=null}
+function logAct(action, entite, detail){
+  db.log=db.log||[];
+  db.log.unshift({date:new Date().toLocaleString('sv-SE').replace(' ',' '),user:(typeof moi!=='undefined'&&moi&&moi.nom)||'',action,entite,detail:String(detail||'')});
+  if(db.log.length>3000) db.log.length=3000;
+}
 function save(){docVer++;if(!NET)return ecrireLocal();
  attente++;const g=gen,docs=photo(db),reste=JSON.stringify({...db,doc:[]});
  file=file.then(async()=>{try{if(g!==gen)return;
@@ -83,21 +88,19 @@ function confirmerTr(id){const o=db.doc.find(d=>d.id==id);if(!o||!enAttente(o)||
  if(!L.length)return say('Rien à recevoir : demandez à l’expéditeur de supprimer son bon de transfert.');
  if(docTransit(o,o.att.to,L,{rec:o.id,par:moi?.nom||'',...(al.length?{al}:{})})){render();say('Bon '+o.ref+(al.length?' validé avec écart.':' validé.'))}}
 function retourTr(id,a){const e=ecartsTransit().find(e=>e.d.id==id&&e.a==a);if(!e)return;if(docTransit(e.d,e.d.l[0].l,[{a,...e.q}],{ret:id})){render();say('Quantité retournée à l’expéditeur.')}}
-function gestVue(){return ''}
-function addGest(){const n=$('gn').value.trim().toLowerCase();if(!n)return say('Saisissez le nom de l’utilisateur.');(db.gest||={})[n]=+$('gl').value;save();render()}
-function delGest(n){delete db.gest[n];save();render()}
 /* magasins, achats (fournisseurs, commandes, réceptions) et vues par atelier */
 const MAGS=['Magasin accessoires','Magasin fibre','Magasin produit fini'];
 const estMag=i=>!+i||/^magasin/i.test(nomL(+i));
 const manqueMag=()=>MAGS.filter(n=>!lieux().some(l=>l.nom.toLowerCase()==n.toLowerCase()));
-function creerMagasins(){db.at||=[];const M=manqueMag();M.forEach(nom=>db.at.push({id:db.n++,nom}));save();render();say(M.length+' magasin(s) créé(s).')}
+function creerMagasins(){db.at||=[];const M=manqueMag();M.forEach(nom=>db.at.push({id:db.n++,nom}));if(M.length)logAct('Création','Magasins',M.join(', '));save();render();say(M.length+' magasin(s) créé(s).')}
+function creerMagasinsAtelier(){db.at||=[];const A=lieux().filter(a=>a.id!==0&&!estMag(a.id));const exist=new Set(lieux().map(l=>l.nom.toLowerCase()));let n=0;A.forEach(a=>{['Magasin MP - '+a.nom,'Magasin PF - '+a.nom].forEach(nom=>{if(!exist.has(nom.toLowerCase())){db.at.push({id:db.n++,nom});exist.add(nom.toLowerCase());n++}})});if(n)logAct('Création','Magasins',n+' magasin(s) PF/MP');save();render();say(n?n+' magasin(s) PF/MP cr\u00e9\u00e9(s).':'Les magasins PF/MP existent d\u00e9j\u00e0 pour chaque atelier.')}
 const fourn=id=>(db.fr||[]).find(f=>f.id==id),achat=id=>(db.ach||[]).find(c=>c.id==id);
 const FRC=[['fn','Raison sociale','nom'],['ft','Téléphone','tel'],['fa','Adresse','adr'],['fc','RC','rc'],['fi','NIF','nif']];let modF=0;
 function addFr(){const o=Object.fromEntries(FRC.map(([i,,k])=>[k,$(i).value.trim()]));db.fr||=[];
  if(!o.nom||db.fr.some(f=>f.id!=modF&&f.nom.toLowerCase()==o.nom.toLowerCase()))return say('Saisissez une raison sociale nouvelle.');
- const f=fourn(modF);if(f)Object.assign(f,o);else db.fr.push({id:db.n++,...o});modF=0;save();render();say('Fournisseur enregistré.')}
+ const f=fourn(modF);if(f){Object.assign(f,o);logAct('Modification','Fournisseur',o.nom);}else{db.fr.push({id:db.n++,...o});logAct('Création','Fournisseur',o.nom);}modF=0;save();render();say('Fournisseur enregistré.')}
 function modFr(id){modF=id;const x=fourn(id);FRC.forEach(([i,,k])=>$(i).value=x[k]||'');say('Modifiez la fiche puis enregistrez.')}
-function delFr(id){if(db.doc.some(d=>d.fr==id)||(db.ach||[]).some(c=>c.fr==id))return say('Fournisseur utilisé : suppression impossible.');db.fr=db.fr.filter(f=>f.id!=id);save();render()}
+function delFr(id){if(db.doc.some(d=>d.fr==id)||(db.ach||[]).some(c=>c.fr==id))return say('Fournisseur utilisé : suppression impossible.');const f=fourn(id);db.fr=db.fr.filter(x=>x.id!=id);logAct('Suppression','Fournisseur',f?.nom||('ID '+id));save();render()}
 function frVue(){return '<section><h3>Fiche fournisseur</h3><div class="row">'+FRC.map(([i,l])=>inp(i,l,'text')).join('')+'<button class="p" onclick="addFr()">Enregistrer le fournisseur</button></div></section><section>'
  +table(['Fournisseur','Téléphone','Adresse','RC','NIF','Réceptions','Total acheté DA',''],(db.fr||[]).map(x=>{const D=db.doc.filter(d=>d.type=='Réception'&&d.fr==x.id);return tr([...['nom','tel','adr','rc','nif'].map(k=>esc(x[k]||'')),D.length,da(D.reduce((n,d)=>n+d.l.reduce((m,l)=>m+(l.v||0),0),0)),btn('Modifier',`modFr(${x.id})`)+' '+btn('Supprimer',`delFr(${x.id})`)])}))+'</section>'}
 const optFr=()=>'<option value="">(choisir)</option>'+(db.fr||[]).map(f=>`<option value="${f.id}">${esc(f.nom)}</option>`).join('');
@@ -142,11 +145,11 @@ function tableau(){const sel='<section><div class="row"><label>Afficher<select o
  return sel+(tbAt!==''&&lieux().some(l=>String(l.id)===tbAt)?tbUn(+tbAt):signalement()+direction()+tbLieux()+bord()+tableauKpi()+ecartsIntExt()+controleJour()+graphe())}
 function imprimerComptage(){$('print').innerHTML=`<h2>${esc(db.soc||'')}</h2><h3>Feuille de comptage physique : ${esc(nomL(invL))} · ${auj()}</h3>`+table(['Article','Unité','Quantité comptée','Observation'],db.art.filter(a=>stock(a.id,invL).some(v=>Math.abs(v)>.0005)).map(a=>tr([esc(lib(a)),UW[un(a)],'',''])))+'<p style="display:flex;justify-content:space-between;margin-top:40px"><span>Compté par</span><span>Gestionnaire de stock</span><span>Contrôle de gestion</span></p>';window.print()}
 const LIB={Transfert:'Transfert interne',Commandes:'Commandes clients','Réception':'Réception achats',Sortie:'Sortie / vente','Achats':'Commandes d’achat',Ateliers:'Ateliers et magasins'};
-const EMPL=['Atelier ouate','Atelier ouatinage','Atelier fibre cardée','Atelier blocs mousse','Atelier découpe roulé','Atelier découpe clients','Atelier roulé'];
+const EMPL=['Atelier ouate','Atelier ouatinage','Atelier fibre cardée','Atelier blocs mousse','Atelier découpe roulé','Atelier découpe clients','Atelier roulé','Atelier découpe bande','Atelier couture'];
 const manqueAt=()=>EMPL.filter(n=>!lieux().some(l=>l.nom.toLowerCase()==n.toLowerCase()));
-function creerAteliers(){db.at||=[];const M=manqueAt();M.forEach(nom=>db.at.push({id:db.n++,nom}));save();render();say(M.length+' emplacement(s) créé(s).')}
-function addAt(){const nom=$('an').value.trim();if(!nom||lieux().some(a=>a.id!=modAt&&a.nom.toLowerCase()==nom.toLowerCase()))return say('Saisissez un nom d’atelier nouveau.');if(modAt)db.at.find(a=>a.id==modAt).nom=nom;else(db.at||=[]).push({id:db.n++,nom});save();go('Ateliers')}
-function delAt(id,b){if(db.doc.some(d=>d.l.some(x=>x.l==id)))return say('Atelier utilisé dans des bons : suppression impossible.');if(!b.dataset.c){b.dataset.c=1;b.textContent='Confirmer';return}db.at=db.at.filter(a=>a.id!=id);save();render();say('Atelier supprimé.',true)}
+function creerAteliers(){db.at||=[];const M=manqueAt();M.forEach(nom=>db.at.push({id:db.n++,nom}));if(M.length)logAct('Création','Ateliers',M.join(', '));save();render();say(M.length+' emplacement(s) créé(s).')}
+function addAt(){const nom=$('an').value.trim();if(!nom||lieux().some(a=>a.id!=modAt&&a.nom.toLowerCase()==nom.toLowerCase()))return say('Saisissez un nom d’atelier nouveau.');if(modAt){db.at.find(a=>a.id==modAt).nom=nom;logAct('Modification','Atelier',nom);}else{(db.at||=[]).push({id:db.n++,nom});logAct('Création','Atelier',nom);}save();go('Ateliers')}
+function delAt(id,b){if(db.doc.some(d=>d.att?.to==id||d.l.some(x=>x.l==id)))return say('Atelier utilisé dans des bons : suppression impossible.');if(!b.dataset.c){b.dataset.c=1;b.textContent='Confirmer';return}const a=db.at.find(x=>x.id==id);db.at=db.at.filter(x=>x.id!=id);logAct('Suppression','Atelier',a?.nom||('ID '+id));save();render();say('Atelier supprimé.',true)}
 /* index de calcul : sommes des bons dans l'ordre chronologique, identiques aux parcours directs */
 let docVer=0,aggC=null,aggK='',parArtC=null,parArtK='',recSet=null,recSetK='';
 const docSig=()=>db.doc.length+'|'+db.doc[0]?.id+'|'+db.doc[db.doc.length-1]?.id+'|'+docVer;
@@ -177,8 +180,7 @@ function valoriser(L,t,det=[]){L.forEach(x=>{const a=art(x.a); if(!a){x.v=0;retu
   L.filter(x=>art(x.a).t=='dr').forEach(x=>{const D=det.filter(y=>y.dr==x.a);x.v=x.o!=null?vo(x):D.reduce((n,y)=>n+y.dk*pk(y.mp),0)+(x.k-D.reduce((n,y)=>n+y.dk,0))*moy});
   const net=L.reduce((n,x)=>n+(x.s<0?x.v:art(x.a).t=='dr'?-x.v:0),0),pf=L.filter(x=>role(x)=='pf'),c=pf.every(x=>x.k>0)?'k':pf.every(x=>x.m>0)?'m':'r',tot=pf.reduce((n,x)=>n+x[c],0);pf.forEach(x=>x.v=tot?net*x[c]/tot:0)}}
 /* ateliers de production ; le produit d'un atelier peut être consommé par un autre */
-window.secCourant=()=>sec;
-const SEC={o:'Production ouate',w:'Production ouatinage',f:'Fibre cardée',b:'Production mousse atelier blocs',d1:'Production mousse découpe roulé',d2:'Production mousse découpe clients',r:'Production atelier roulé'},MX=['w','b','d1','d2','r'],secDe=o=>o.sec||'o';let sec='o';
+const SEC={o:'Production ouate',w:'Production ouatinage',f:'Fibre cardée',b:'Production mousse atelier blocs',d1:'Production mousse découpe roulé',d2:'Production mousse découpe clients',r:'Production atelier roulé',cb:'Production découpe bande',ct:'Production couture'},MX=['w','b','d1','d2','r'],secDe=o=>o.sec||'o';let sec='o';
 const cand=t=>db.art.filter(a=>t=='mp'?a.t=='mp'||(a.t=='pf'&&secDe(a)!=sec):t=='pf'?a.t=='pf'&&secDe(a)==sec:a.t=='dr');
 const role=x=>x.s<0?'mp':art(x.a).t=='dr'?'dr':'pf';
 /* en production, chaque atelier travaille par défaut sur son propre emplacement */
@@ -186,9 +188,6 @@ function defP(){if(mesL()){const n=cle(EMPL[Object.keys(SEC).indexOf(sec)]);retu
 function pDef(){const pf=cand('pf')[0],mp=cand('mp')[0],dr=cand('dr')[0];return [pf&&{l:defP(),uid:1,t:'pf',a:pf.id,k:''},mp&&{l:defP(),uid:2,t:'mp',a:mp.id,k:''},dr&&{l:defP(),uid:3,t:'dr',a:dr.id,k:''}].filter(Boolean);}
 function pNew(t,a){return {uid:Date.now()+Math.random(),t,a,k:''}}
 function pNrTotal(){return pNR.reduce((s,x)=>s+num(x.k),0)}
-function lire(){if(tab=='Production')return pRead();const L=db.art.map(a=>({a:a.id,r:num($('r'+a.id).value),k:num($('k'+a.id).value),m:num($('m'+a.id).value),s:a.t=='mp'?-1:1}));detail().forEach(x=>{const l=L.find(y=>y.a==x.dr);if(l)l.k+=x.dk});return L.filter(x=>x.r||x.k||x.m)}
-function detail(){return db.art.filter(a=>a.t=='mp').map(a=>({mp:a.id,dr:$('ds'+a.id)?.value,dk:num($('dk'+a.id)?.value),nk:num($('nk'+a.id)?.value)})).filter(x=>x.dk||x.nk)}
-function apercu(){if(tab=='Production'){pApercu();return}const L=lire();valoriser(L,'Production',detail());db.art.forEach(a=>{const x=L.find(y=>y.a==a.id);const o=$('v'+a.id);if(o)o.textContent=x?da(x.v):''})}
 function setPx(id,v){art(id).px=num(v);save()}
 function qtesProd(D){const q={mp:{},pf:{},dr:{},nr:{}},add=(o,u,v)=>{if(v)o[u]=(o[u]||0)+v};
  D.forEach(d=>{if(d.type!='Production')return;d.l.forEach(x=>{const u=un(art(x.a));add(q[role(x)],u,x[u]||0)});
@@ -224,11 +223,11 @@ let eq={et:'mp',du:auj().slice(0,8)+'01',au:auj()};
 function mvtStock(id,l){let qe=0,ve=0,qs=0,vs=0;const u=un(art(id)),idx=IQ[u];
  (parArt().get(id)||[]).forEach(([d,x])=>{if(l!==undefined&&(x.l||0)!=l) return; const q=[x.r,x.k,x.m][idx]; if(x.s>0){qe+=q;ve+=(x.v||0)} else {qs+=q;vs+=(x.v||0)}});
  const qf=qe-qs,vf=ve-vs,etat=(qe>.0005||qs>.0005)?(qe>.0005&&qs>.0005?'Mouvement':(qe>.0005?'Entrée':'Sortie')):'Sans mouvement';
- return {etat,qi:0,vi:0,qe,ve,qs,vs,qf,vf,u}}
+ return {etat,qe,ve,qs,vs,qf,vf,u}}
 function stockVue(){const l=vu===''?undefined:+vu;let tot=0;
  const blocs=Object.entries(T).map(([t,n])=>{let st=0;const rows=db.art.filter(a=>a.t==t&&(l===undefined||stock(a.id,l).some(v=>Math.abs(v)>.0005))).map(a=>{const q=stock(a.id,l),v=l===undefined?sval(a.id):q[IQ[un(a)]]*cu(a.id);st+=v;const pu=i=>q[i]>.0005?da(v/q[i]):'-';const m=mvtStock(a.id,l);
-   return tr([esc(lib(a)),f(q[0]),f(q[1]),f(q[2]),pu(0),pu(1),pu(2),da(v),m.etat,da(m.vi),f(m.qi),da(m.ve),da(m.vs),f(m.qs),f(m.qf),da(m.vf),peut('articles')?btn('Modifier',`modArt(${a.id})`)+' '+btn('Supprimer',`delArt(${a.id},this)`):''])});tot+=st;
-  return '<section><h3>'+n+' : '+da(st)+' DA</h3>'+table(['Article','Unités','Kg','Mètres lin.','PU / unité','PU / kg','PU / m','Valeur totale','État Mouvement','Valeur Initiale','Quantité Initiale','Valeur Entrée','Valeur Sortie','Quantité Sortie','Quantité Finale','Valeur Finale',''],rows)+'</section>'});
+   return tr([esc(lib(a)),f(q[0]),f(q[1]),f(q[2]),pu(0),pu(1),pu(2),da(v),m.etat,da(m.ve),da(m.vs),f(m.qs),f(m.qf),da(m.vf),peut('articles')?btn('Modifier',`modArt(${a.id})`)+' '+btn('Supprimer',`delArt(${a.id},this)`):''])});tot+=st;
+  return '<section><h3>'+n+' : '+da(st)+' DA</h3>'+table(['Article','Unités','Kg','Mètres lin.','PU / unité','PU / kg','PU / m','Valeur totale','État Mouvement','Valeur Entrée','Valeur Sortie','Quantité Sortie','Quantité Finale','Valeur Finale',''],rows)+'</section>'});
  return blocs.join('')+'<section><h2>Valeur totale du stock : '+da(tot)+' DA</h2></section>'}
 /* analyses de direction : lecture seule des bons */
 function synthese(m){const o={achats:0,prod:0,ca:0,co:0,nr:0,stock:0};
@@ -304,12 +303,12 @@ function etatHtml(){const[h,...R]=sansPrix(etatData()),c=v=>typeof v=='number'?v
 function majEtat(){eq={et:$('et').value,du:$('du').value,au:$('au').value};render()}
 function etatXl(){if(!window.XLSX)return say('Fichier xlsx.full.min.js absent du dossier.');const wb=XLSX.utils.book_new();XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(sansPrix(etatData())),eq.et);XLSX.writeFile(wb,'etat_'+eq.et+'_'+eq.au+'.xlsx')}
 function etatPdf(){$('print').innerHTML='<p>'+(['mp','pf','dr','lieu','rotation','semi'].includes(eq.et)?'Au '+eq.au:'Du '+eq.du+' au '+eq.au)+'</p>'+etatHtml();window.print()}
-const CH=[['cn','Raison sociale','nom'],['ca','Adresse','adr'],['ct','Téléphone','tel'],['rc','RC','rc'],['nif','NIF','nif'],['nis','NIS','nis'],['ai','AI','ai']];let modC=0;
+const CH=[['cid','Client ID','cid'],['cn','Raison sociale','nom'],['ca','Adresse','adr'],['ct','Téléphone','tel'],['rc','RC','rc'],['nif','NIF','nif'],['nis','NIS','nis'],['ai','AI','ai']];let modC=0;
 function addCl(){const o=Object.fromEntries(CH.map(([i,,k])=>[k,$(i).value.trim()]));db.cl||=[];
  if(!o.nom||db.cl.some(c=>c.id!=modC&&c.nom.toLowerCase()==o.nom.toLowerCase()))return say('Saisissez une raison sociale nouvelle.');
- const c=db.cl.find(x=>x.id==modC);if(c){db.doc.forEach(d=>{if(d.client==c.nom)d.client=o.nom});(db.cmd||[]).forEach(d=>{if(d.client==c.nom)d.client=o.nom});Object.assign(c,o)}else db.cl.push({id:db.n++,...o});save();go('Clients')}
+ const c=db.cl.find(x=>x.id==modC);if(c){const old=c.nom;db.doc.forEach(d=>{if(d.client==old)d.client=o.nom});(db.cmd||[]).forEach(d=>{if(d.client==old)d.client=o.nom});Object.assign(c,o);logAct('Modification','Client',(o.cid?o.cid+' - ':'')+o.nom)}else{db.cl.push({id:db.n++,...o});logAct('Création','Client',(o.cid?o.cid+' - ':'')+o.nom)}save();go('Clients')}
 function modCl(id){go('Clients');modC=id;const c=db.cl.find(x=>x.id==id);CH.forEach(([i,,k])=>$(i).value=c[k]||'');say('Modifiez la fiche puis enregistrez.')}
-function delCl(id,b){const c=db.cl.find(x=>x.id==id);if(db.doc.some(d=>d.client==c.nom)||(db.cmd||[]).some(o=>o.client==c.nom))return say('Client utilisé dans des bons : suppression impossible.');if(!b.dataset.c){b.dataset.c=1;b.textContent='Confirmer';return}db.cl=db.cl.filter(x=>x!=c);save();render();say('Client supprimé.',true)}
+function delCl(id,b){const c=db.cl.find(x=>x.id==id);if(db.doc.some(d=>d.client==c.nom)||(db.cmd||[]).some(o=>o.client==c.nom))return say('Client utilisé dans des bons : suppression impossible.');if(!b.dataset.c){b.dataset.c=1;b.textContent='Confirmer';return}db.cl=db.cl.filter(x=>x!=c);logAct('Suppression','Client',(c.cid?c.cid+' - ':'')+(c.nom||''));save();render();say('Client supprimé.',true)}
 function choixCl(){const noms=[...new Set([...(db.cl||[]).map(c=>c.nom),...db.doc.map(d=>d.client).filter(Boolean)])];return '<label>Client<select id="client"><option value="">(choisir)</option>'+noms.map(n=>`<option value="${esc(n)}">${esc(n)}</option>`).join('')+'</select></label>'}
 function setSoc(v){db.soc=v.trim();save()}
 const TITRES={'Réception':['Bon d’entrée','BE'],Sortie:['Bon de sortie','BS'],Transfert:['Bon de transfert interne','BT'],Production:['Bon de production','BP'],'Réemploi':['Bon de réemploi','RE'],Inventaire:['Bon d’inventaire (écarts)','IN']};
@@ -394,14 +393,11 @@ addEventListener('change',e=>{const m=e.target.id.match(/^([rm])_(.+)$/);if(tab!
  if(pur(a)){pCalc();return}
  if(!a.pk||(m[1]=='m'&&!a.pm))return say(a.nom+' : renseignez « Kg par unité » et « Mètres par unité » dans Articles.');
  $('k_'+m[2]).value=+(m[1]=='r'?v*a.pk:v*a.pk/a.pm).toFixed(3);pApercu()});
-/* barre de recherche au-dessus de chaque tableau (l'historique a la sienne, sur tous les bons) */
+/* libellés des cellules pour l'affichage sur petit écran */
 function etiqueter(t){const H=[...(t.rows[0]?.cells||[])].map(c=>c.textContent);
  [...t.rows].slice(1).forEach(r=>[...r.cells].forEach((c,i)=>{c.dataset.l=c.colSpan>1?'':H[i]||'';if(c.querySelector('select')||(i==0&&!c.querySelector('input')))c.classList.add('large')}));
  if(tab=='Production'&&t.querySelector('td input,td select'))t.classList.add('saisie')}
-function chercher(){document.querySelectorAll('#app table').forEach(t=>{if(t.dataset.q)return;t.dataset.q=1;etiqueter(t);if(tab=='Historique'||t.rows.length<8)return;
- const i=document.createElement('input');i.type='search';i.className='q';i.placeholder='Rechercher…';i.setAttribute('aria-label','Rechercher dans le tableau');
- i.oninput=()=>{const q=norm(i.value);[...t.rows].forEach(r=>{if(r.querySelector('th'))return;const txt=[...r.cells].map(c=>{const e=c.querySelector('select,input');return e?(e.selectedOptions?.[0]?.text??e.value):c.textContent}).join(' ');r.hidden=!!q&&!/^TOTAL/.test(r.cells[0].textContent)&&!norm(txt).includes(q)})};
- t.before(i)})}
+function chercher(){document.querySelectorAll('#app table').forEach(t=>{if(t.dataset.q)return;t.dataset.q=1;etiqueter(t)})}
 new MutationObserver(chercher).observe(document.getElementById('app'),{childList:true,subtree:true});
 function graphe(){const J=[...Array(14)].map((_,i)=>new Date(Date.now()-(13-i)*864e5).toLocaleDateString('en-CA')),Q={};
  db.doc.forEach(d=>{const j=J.indexOf(d.date);if(j<0)return;d.l.forEach(x=>{const s=d.type=='Production'&&role(x)=='pf'?0:d.type=='Sortie'?1:-1,a=art(x.a);if(s<0||!a)return;const u=un(a),v=x[u]||0;if(v)(Q[u]||=J.map(()=>[0,0]))[j][s]+=v})});
@@ -444,16 +440,73 @@ function reemployer(){const a=+$('ra').value,b=+$('rb').value,q=num($('rk').valu
  const u=un(art(a));if(un(art(b))!=u)return say('La matière obtenue doit être dans la même unité que le déchet ('+UW[u]+').');
  const x={r:0,k:0,m:0,[u]:q};creer('Réemploi',[{a,...x,s:-1,l},{a:b,...x,s:1,l}],$('date').value)}
 let invL=0;
+function _invRows(){
+ return db.art.map(a=>{const th=stock(a.id,invL);
+  const v={r:$('ir'+a.id)?$('ir'+a.id).value:'',k:$('ik'+a.id)?$('ik'+a.id).value:'',m:$('im'+a.id)?$('im'+a.id).value:''};
+  const has=v.r!==''||v.k!==''||v.m!=='';
+  const co=['r','k','m'].map((c,i)=>v[c]===''?th[i]:+num(v[c]));
+  const ec=co.map((x,i)=>Math.round((x-th[i])*1000)/1000);
+  const pu=cu(a.id)||a.px||0; const uv=un(a); const ecQ=uv==='r'?ec[0]:(uv==='m'?ec[2]:ec[1]);
+  return {a,th,co,ec,has,ecQ,ecVal:Math.round(ecQ*pu*100)/100};
+ });
+}
+function exporterInventaire(){
+ if(!window.XLSX)return say('Fichier xlsx.full.min.js absent du dossier.');
+ const rows=[["R\u00e9f\u00e9rence","D\u00e9signation","Unit\u00e9","Lieu","Th\u00e9orique Unit\u00e9s","Th\u00e9orique Kg","Th\u00e9orique M","Compt\u00e9 Unit\u00e9s","Compt\u00e9 Kg","Compt\u00e9 M","\u00c9cart Unit\u00e9s","\u00c9cart Kg","\u00c9cart M","\u00c9cart (unit\u00e9 principale)","Valeur \u00e9cart DA"]];
+ _invRows().forEach(({a,th,co,ec,has,ecQ,ecVal})=>{
+  rows.push([a.rf||'',a.nom,UW[un(a)],nomL(invL),th[0],th[1],th[2],has?co[0]:'',has?co[1]:'',has?co[2]:'',has?ec[0]:'',has?ec[1]:'',has?ec[2]:'',has?ecQ:'',has?ecVal:'']);
+ });
+ const wb=XLSX.utils.book_new(); const ws=XLSX.utils.aoa_to_sheet(rows);
+ XLSX.utils.book_append_sheet(wb,ws,'Inventaire');
+ XLSX.writeFile(wb,'inventaire_'+(nomL(invL)||'lieu').replace(/[^a-z0-9_-]+/gi,'_')+'_'+auj()+'.xlsx');
+ say('Export inventaire g\u00e9n\u00e9r\u00e9.');
+}
+function exporterHistoriqueInventaires(){
+ if(!window.XLSX)return say('Fichier xlsx.full.min.js absent du dossier.');
+ const docs=db.doc.filter(d=>d.type==='Inventaire').sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+ const rows=[["Date","R\u00e9f\u00e9rence","Lieu","Article","Unit\u00e9","Qt\u00e9 compt\u00e9e (\u00e9cart +)","Qt\u00e9 compt\u00e9e (\u00e9cart -)","\u00c9cart net (unit\u00e9 principale)","Valeur \u00e9cart DA"]];
+ docs.forEach(d=>{(d.l||[]).forEach(x=>{
+  const a=art(x.a); if(!a) return; const u=un(a); const q=x[u]||0; const v=x.v||0;
+  rows.push([d.date,d.ref||'',nomL(x.l),lib(a),UW[u],x.s>0?q:'',x.s<0?q:'',(x.s>0?1:-1)*q,(x.s||0)*v]);
+ });});
+ const wb=XLSX.utils.book_new(); XLSX.utils.book_append_sheet(wb,XLSX.utils.aoa_to_sheet(rows),'Inventaires');
+ XLSX.writeFile(wb,'historique_inventaires_'+auj()+'.xlsx');
+ say('Historique inventaires export\u00e9.');
+}
+let _invImport=null;
+async function importerInventaire(file){
+ try{
+  if(!file)return; if(!/\.(xlsx|xls|csv)$/i.test(file.name))return say('Format non accept\u00e9 : utilisez Excel (.xlsx/.xls) ou CSV.');
+  if(!window.XLSX)return say('Fichier xlsx.full.min.js absent du dossier.');
+  const buf=await file.arrayBuffer(); let wb;
+  if(/\.csv$/i.test(file.name))wb=XLSX.read(new TextDecoder().decode(buf),{type:'string',raw:true}); else wb=XLSX.read(buf);
+  const R=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]],{defval:''});
+  if(!R.length)return say('Fichier vide.');
+  const map=new Map();
+  R.forEach(r=>{
+   const ref=String(r['R\u00e9f\u00e9rence']||r['Reference']||r['reference']||'').trim().toUpperCase();
+   const nom=String(r['D\u00e9signation']||r['Designation']||r['designation']||r['Article']||'').trim().toLowerCase();
+   let a=null; if(ref)a=db.art.find(x=>(x.rf||'').toUpperCase()===ref); if(!a&&nom)a=db.art.find(x=>x.nom.toLowerCase()===nom); if(!a)return;
+   const g=(...keys)=>{for(const k of keys){if(r[k]!==''&&r[k]!==undefined&&r[k]!==null) return r[k]} return ''};
+   const cr=g('Compt\u00e9 Unit\u00e9s','Compte Unites','Compt\u00e9 Unit\u00e9s','compt\u00e9 unit\u00e9s');
+   const ck=g('Compt\u00e9 Kg','Compte Kg','Compt\u00e9 Kg','compt\u00e9 kg');
+   const cm=g('Compt\u00e9 M','Compte M','Compt\u00e9 M','Compt\u00e9 M\u00e8tres','Compte Metres','compt\u00e9 m');
+   map.set(a.id,{r:cr,k:ck,m:cm});
+  });
+  if(!map.size)return say("Aucune ligne reconnue. Colonnes attendues : R\u00e9f\u00e9rence (ou D\u00e9signation) + Compt\u00e9 Unit\u00e9s / Compt\u00e9 Kg / Compt\u00e9 M.");
+  _invImport=map; render();
+  map.forEach((v,id)=>{['r','k','m'].forEach(c=>{const el=$('i'+c+id); if(el && v[c]!=='') el.value=v[c];});});
+  say(map.size+" ligne(s) d'inventaire import\u00e9e(s). V\u00e9rifiez puis cliquez sur \"Valider l'inventaire\".");
+ }catch(e){console.error(e); say('Fichier non lisible ou format invalide.');}
+}
 function compter(){const L=[];db.art.forEach(a=>{const q=stock(a.id,invL),ec=['r','k','m'].map((c,i)=>{const v=$('i'+c+a.id).value;return v===''?0:Math.round((num(v)-q[i])*1000)/1000});
   [1,-1].forEach(sg=>{const [r,k,m]=ec.map(v=>v*sg>0?v*sg:0);if(r||k||m)L.push({a:a.id,r,k,m,s:sg,l:invL})})});
  if(!L.length)return say('Aucun écart à enregistrer.');creer('Inventaire',L,$('date').value)}
 const opt=t=>db.art.filter(a=>a.t==t).map(a=>`<option value="${a.id}">${esc(lib(a))}</option>`).join('');
-function alertes(){const qu=a=>stock(a.id)[{r:0,k:1,m:2}[un(a)]],bas=db.art.filter(a=>a.min&&qu(a)<a.min),vieux=db.exp!=auj();
- return (vieux?'<section><b>Sauvegarde :</b> aucune exportation de la base aujourd’hui. <button class="p" onclick="exporter()">Exporter la base</button></section>':'')+(bas.length?'<section><h3>Stock sous le minimum</h3>'+table(['Article','Stock','Minimum'],bas.map(a=>tr([esc(lib(a)),f(qu(a))+' '+UW[un(a)],f(a.min)+' '+UW[un(a)]])))+'</section>':'')}
 function setClo(v){db.clo=v;save();say(v?'Clôturé jusqu’au '+v:'Clôture levée.')}
 function addF(){const pf=+$('fp').value,a=+$('fa').value,q=num($('fq').value);if(!pf||!a||q<=0)return say('Choisissez le produit, la matière et la quantité.');
- db.f=(db.f||[]).filter(r=>r.pf!=pf||r.a!=a).concat({pf,a,q});save();say('');render()}
-function delF(pf,a){db.f=db.f.filter(r=>r.pf!=pf||r.a!=a);save();render()}
+ db.f=(db.f||[]).filter(r=>r.pf!=pf||r.a!=a).concat({pf,a,q});logAct('Création/MAJ','Formule',(lib(art(pf))||pf)+' <- '+(lib(art(a))||a)+' : '+q);save();say('');render()}
+function delF(pf,a){db.f=db.f.filter(r=>r.pf!=pf||r.a!=a);logAct('Suppression','Formule',(lib(art(pf))||pf)+' <- '+(lib(art(a))||a));save();render()}
 function appliquer(){const keep=pKeep(),besoin={};pRead().filter(x=>x.t=='pf').forEach(x=>(db.f||[]).filter(r=>r.pf==x.a).forEach(r=>besoin[r.a]=(besoin[r.a]||0)+(x[un(art(x.a))]||0)*r.q/100));
  if(!Object.keys(besoin).length)return say('Saisissez la quantité du produit fini et créez sa formule.');
  pLines=pLines.filter(l=>l.t!='mp').concat(Object.entries(besoin).map(([a,k])=>({...pNew('mp',+a),l:+($('lieu')?.value??defP()),k:'',[un(art(+a))]:String(Math.round(k*1000)/1000)})));say('');pRerender(keep)}
@@ -636,16 +689,15 @@ function apparence(){const b=(k,v,n,x='')=>`<button class="${TH[k]==v?'p':''}" a
 /* référence article : attribuée automatiquement, modifiable */
 const PREF={mp:'MP',pf:'PF',sf:'SF',dr:'DR'};
 const lib=a=>!a?'':a.rf?a.rf+' · '+a.nom:a.nom;
-function refSuivante(p){const n=db.art.reduce((m,a)=>a.rf?.startsWith(p+'-')?Math.max(m,+a.rf.slice(p.length+1)||0):m,0);return p+'-'+String(n+1).padStart(4,'0')}
 function majRef(){const M={};db.art.forEach(a=>{const [p,n]=String(a.rf||'').split('-');if(+n)M[p]=Math.max(M[p]||0,+n)});db.art.forEach(a=>{if(!a.rf){const p=PREF[a.sf?'sf':a.t]||'AR';M[p]=(M[p]||0)+1;a.rf=p+'-'+String(M[p]).padStart(4,'0')}})}
 const trouveArt=v=>{const s=String(v??'').trim().toLowerCase();return s?db.art.find(a=>a.rf?.toLowerCase()==s)||db.art.find(a=>a.nom.toLowerCase()==s||lib(a).toLowerCase()==s):undefined};
 function render(){
  majRef();
  docVer++;anomaliesC=null;
  if(mesL()){if(vu===''||!aMoi(vu))vu=String(monAt());if(!aMoi(invL))invL=monAt();if(!autorise(tab))tab=RT}
- const _appTitle=_ACFG.title||(db.soc||'Stock et production'); document.querySelector('h1').innerHTML=logo(36)+esc(_appTitle)+'<small>'+esc(_ACFG.screen||(tab=='Production'?SEC[sec]:LIB[tab]||tab))+(_ACFG.unit?' · '+esc(_ACFG.unit):'')+(moi&&!_ACFG.unit?' - '+esc(moi.nom):'')+'</small>';
+ const _appTitle=_ACFG.title||(db.soc||'Stock et production'); document.querySelector('h1').innerHTML=logo(36)+esc(_appTitle)+'<small>'+esc(tab=='Production'?SEC[sec]:LIB[tab]||tab)+(_ACFG.unit?' · '+esc(_ACFG.unit):'')+(moi&&!_ACFG.unit?' - '+esc(moi.nom):'')+'</small>';
  if(NET&&!moi){$('nav').innerHTML='';$('app').innerHTML=`<section><h2>Connexion</h2><div class="row">${inp('login','Nom','text')}${inp('mdp','Mot de passe','password')}<button class="p" onclick="connecter()">Se connecter</button></div><p>Premier lancement : sur le PC principal, saisissez le nom et le mot de passe (8 caractères minimum) de l’administrateur.</p></section>`;return}
-  const _NAV_ALL=[['Accueil',['Tableau de bord']],['Achats',['Fournisseurs','Achats','Réception']],['Production',Object.values(SEC)],['Transferts',['Transfert',RT]],['Ventes',['Clients','Commandes','Sortie','Factures']],['Stock',['Stock','Inventaire','Réemploi','Journal','Historique','À vérifier','Contrôle']],['Rapports',['Rapport mensuel','États']],['Paramètres',['Articles','Ateliers','Formules','Fichiers','Apparence']]];
+  const _NAV_ALL=[['Accueil',['Tableau de bord']],['Achats',['Fournisseurs','Achats','Réception']],['Production',Object.entries(SEC).filter(([k])=>k!='cb'&&k!='ct').map(([,n])=>n)],['Transferts',['Transfert',RT]],['Ventes',['Clients','Commandes','Sortie','Factures']],['Stock',['Stock','Inventaire','Réemploi','Journal','Historique','À vérifier','Contrôle']],['Rapports',['Rapport mensuel','États']],['Paramètres',['Articles','Ateliers','Formules','Fichiers','Apparence',"Actions history"]]];
  const _NAV_GROUPS=_APP_MODULES?_NAV_ALL.map(([g,L])=>[g,L.filter(t=>_APP_MODULES.has(t)||(Object.values(SEC).includes(t)&&_APP_MODULES.has('Production')))]).filter(([,L])=>L.length):_NAV_ALL;
  $('nav').innerHTML=_NAV_GROUPS.map(([g,L])=>{const v=L.filter(t=>autorise(t)&&ouvert(Object.values(SEC).includes(t)?'Production':t));return v.length?`<div><small>${g}</small>`+v.map(t=>`<button class="${t==(tab=='Production'?SEC[sec]:tab)?'on':''}" onclick="go('${t}')">${LIB[t]||t}</button>`).join('')+'</div>':''}).join('')+(NET&&moi.admin?'<button onclick="voirComptes()">Utilisateurs</button>':'')+(NET?'<button onclick="go(\'Mon compte\')">Mot de passe</button><button onclick="deconnecter()">Déconnexion</button>':'');
 
@@ -663,23 +715,23 @@ function render(){
  if(tab==RT)h=recevoirVue();
  if(tab=='Contrôle')h=controles();
  if(tab=='Commandes')h=commandesVue();
- if(tab=='Clients')h=`<section><h3>Fiche client</h3><div class="row">${CH.map(([i,l])=>inp(i,l,'text')).join('')}<button class="p" onclick="addCl()">Enregistrer le client</button></div><div class="row" style="margin-top:8px"><button onclick="exporterTab('Clients','xlsx')">Exporter Excel</button><button onclick="exporterTab('Clients','csv')">Exporter CSV</button><label>Importer (Excel/CSV)<input type="file" accept=".xlsx,.xls,.csv" onchange="importerTab('Clients',this.files[0]);this.value=''"></label></div><p class="muted">Colonnes attendues : Raison sociale, Adresse, Téléphone, RC, NIF, NIS, AI.</p></section><section>`+table(['Client','Adresse','Téléphone','RC','NIF','Bons','Valeur sorties DA',''],(db.cl||[]).map(c=>{const D=db.doc.filter(d=>d.type=='Sortie'&&d.client==c.nom);return tr([...['nom','adr','tel','rc','nif'].map(k=>esc(c[k]||'')),D.length,da(D.reduce((n,d)=>n+d.l.reduce((m,x)=>m+(x.v||0),0),0)),btn('Modifier',`modCl(${c.id})`)+' '+btn('Supprimer',`delCl(${c.id},this)`)])}))+'</section>';
+ if(tab=='Clients')h=`<section><h3>Fiche client</h3><div class="row">${CH.map(([i,l])=>inp(i,l,'text')).join('')}<button class="p" onclick="addCl()">Enregistrer le client</button></div><div class="row" style="margin-top:8px"><button onclick="exporterTab('Clients','xlsx')">Exporter Excel</button><button onclick="exporterTab('Clients','csv')">Exporter CSV</button><label>Importer (Excel/CSV)<input type="file" accept=".xlsx,.xls,.csv" onchange="importerTab('Clients',this.files[0]);this.value=''"></label></div><p class="muted">Colonnes attendues : Client ID, Raison sociale, Adresse, Téléphone, RC, NIF, NIS, AI.</p></section><section>`+table(['Client ID','Client','Adresse','Téléphone','RC','NIF','Bons','Valeur sorties DA',''],(db.cl||[]).map(c=>{const D=db.doc.filter(d=>d.type=='Sortie'&&d.client==c.nom);return tr([...['cid','nom','adr','tel','rc','nif'].map(k=>esc(c[k]||'')),D.length,da(D.reduce((n,d)=>n+d.l.reduce((m,x)=>m+(x.v||0),0),0)),btn('Modifier',`modCl(${c.id})`)+' '+btn('Supprimer',`delCl(${c.id},this)`)])}))+'</section>';
  if(tab=='Réemploi')h=`<section><h3>Réintégrer un déchet recyclé en matière première</h3><div class="row">${inp('date','Date','date',auj())}<label>Déchet recyclé<select id="ra" onchange="reUnite()">${opt('dr')}</select></label><label>Devient la matière<select id="rb">${opt('mp')}</select></label><label><span>Quantité (<span id="ru">kg</span>)</span><input id="rk" type="number" step="any" min="0"></label>${choix('rl','Emplacement',defL())}<button class="p" onclick="reemployer()">Valider</button></div></section>`+derniers('Réemploi');
- if(tab=='Inventaire')h=`<section><div class="row">${inp('date','Date','date',auj())}<label>Emplacement<select onchange="invL=+this.value;render()">${optL(invL)}</select></label></div><p>Saisissez les quantités comptées (vide = pas d’écart).</p>`+table(['Article','Théorique (u / kg / m)','Unités comptées','Kg comptés','Mètres comptés'],db.art.map(a=>tr([esc(lib(a)),stock(a.id,invL).map(f).join(' / '),...['r','k','m'].map(c=>`<input type="number" min="0" step="any" id="i${c}${a.id}">`)])))+'<button class="p" onclick="compter()">Valider l’inventaire</button></section>';
+ if(tab=='Inventaire')h=`<section><div class="row">${inp('date','Date','date',auj())}<label>Emplacement<select onchange="invL=+this.value;render()">${optL(invL)}</select></label></div><div class="row" style="margin-top:8px"><button onclick="exporterInventaire()">Exporter inventaire / comparaison (Excel)</button><label>Importer inventaire (Excel/CSV)<input type="file" accept=".xlsx,.xls,.csv" onchange="importerInventaire(this.files[0]);this.value=''"></label><button onclick="imprimerComptage()">Feuille de comptage</button><button onclick="exporterHistoriqueInventaires()">Exporter historique inventaires (Excel)</button></div><p>Saisissez les quantit\u00e9s compt\u00e9es (vide = pas d'\u00e9cart). Vous pouvez aussi exporter la feuille, la remplir sous Excel, puis l'importer.</p>`+table(['Article','Th\u00e9orique (u / kg / m)','Unit\u00e9s compt\u00e9es','Kg compt\u00e9s','M\u00e8tres compt\u00e9s'],db.art.map(a=>tr([esc(lib(a)),stock(a.id,invL).map(f).join(' / '),...['r','k','m'].map(c=>`<input type="number" min="0" step="any" id="i${c}${a.id}">`)])))+'<button class="p" onclick="compter()">Valider l\'inventaire</button></section>';
  if(tab=='Formules')h=`<section><h3>Formule : quantité de matière pour 100 unités de produit fini (chaque article dans son unité : kg, ml ou unité)</h3><div class="row"><label>Produit fini<select id="fp">${opt('pf')}</select></label><label>Matière<select id="fa">${opt('mp')}</select></label>${inp('fq','Quantité pour 100')}<button class="p" onclick="addF()">Enregistrer</button></div><div class="row" style="margin-top:8px"><button onclick="exporterTab('Formules','xlsx')">Exporter Excel</button><button onclick="exporterTab('Formules','csv')">Exporter CSV</button><label>Importer (Excel/CSV)<input type="file" accept=".xlsx,.xls,.csv" onchange="importerTab('Formules',this.files[0]);this.value=''"></label></div><p class="muted">Colonnes attendues : Produit fini, Matière, Kg pour 100 kg (les articles doivent déjà exister ; la colonne « Kg pour 100 kg » contient la quantité dans l’unité de chaque article).</p></section><section>`+table(['Produit fini','Matière','Quantité pour 100',''],(db.f||[]).map(r=>tr([esc(lib(art(r.pf))||'?'),esc(lib(art(r.a))||'?'),f(r.q)+' '+UW[un(art(r.a)||{})]+' pour 100 '+UW[un(art(r.pf)||{})],btn('Supprimer',`delF(${r.pf},${r.a})`)])))+'</section>';
  if(tab=='Factures')h=factureVue();
  if(tab=='Stock')h='<section><div class="row"><label>Lieu<select onchange="vu=this.value;render()"><option value="">Tous</option>'+lieux().map(a=>`<option value="${a.id}" ${String(a.id)===vu?'selected':''}>${esc(lib(a))}</option>`).join('')+'</select></label><button onclick="exporterTab(\'Stock\',\'xlsx\')">Exporter Excel</button><button onclick="exporterTab(\'Stock\',\'csv\')">Exporter CSV</button><label>Importer (Excel/CSV)<input type="file" accept=".xlsx,.xls,.csv" onchange="importerTab(\'Stock\',this.files[0]);this.value=\'\'"></label></div><p class="muted">Import Stock : colonnes attendues (Article, Unités, Kg, Mètres lin., Prix unitaire DA). Les lignes sont chargées dans un bon de réception à valider.</p></section>'+stockVue();
  if(tab=='États')h=`<section><div class="row"><label>État<select id="et" onchange="majEtat()">${Object.entries(ETATS).filter(([k])=>(voirMarge()||!/^marge/.test(k))&&(voirPrix()||k!='flux')).map(([k,v])=>`<option value="${k}" ${k==eq.et?'selected':''}>${v}</option>`).join('')}</select></label>${inp('du','Du','date',eq.du)}${inp('au','Au','date',eq.au)}<button class="p" onclick="majEtat()">Afficher</button><button onclick="etatXl()">Excel</button><button onclick="etatPdf()">Imprimer / PDF</button></div></section><section>${etatHtml()}</section>`;
  if(tab=='Utilisateurs')h=`<section><h2>Opérateurs</h2><div class="row">${inp('un','Nom','text')}${inp('um','Mot de passe','password')}${[['Ce qu’il fait',0],['Ce qu’il voit',1]].map(([titre,n])=>`<fieldset><legend>${titre}</legend>${Object.entries(RIGHTS).filter(([k])=>+k.startsWith('v_')==n).map(([k,v])=>`<label>${v.replace('Voir : ','')}<input type="checkbox" id="d_${k}"></label>`).join('')}</fieldset>`).join('')}${formAcc()}<label>Administrateur<input type="checkbox" id="ua"></label><button class="p" onclick="ajouterCompte()">Enregistrer</button></div><p>Même nom : mise à jour des droits (mot de passe vide = inchangé).</p>`+table(['Nom','Droits',''],comptes.map((c,i)=>tr([esc(c.nom),c.admin?'Administrateur':c.droits.map(d=>RIGHTS[d]).join(', '),`<button onclick="compte({nom:comptes[${i}].nom,supprimer:1})">Supprimer</button> `+btn('Modifier',`modCompte(${i})`)])))+'</section>';
+ if(tab=="Actions history")h='<section><h2>Actions history</h2><p class="muted">Historique des actions CUD (création / modification / suppression). Les lectures ne sont pas enregistrées.</p><div class="row"><button onclick="exporterTab(\'Actions history\',\'xlsx\')">Exporter Excel</button><button onclick="exporterTab(\'Actions history\',\'csv\')">Exporter CSV</button><button onclick="if(confirm(\'Vider l\\\'historique des actions ?\')){db.log=[];save();render();}">Vider</button></div></section><section>'+table(['Date','Utilisateur','Action','Élément','Détail'],(db.log||[]).slice(0,500).map(x=>tr([esc(x.date||''),esc(x.user||''),esc(x.action||''),esc(x.entite||''),esc(x.detail||'')])) )+(((db.log||[]).length>500)?'<p class="muted">Affichage limité aux 500 dernières actions.</p>':'')+'</section>';
  if(tab=='Fichiers')h=`<section><label>Clôturer la période jusqu’au<input type="date" value="${db.clo||''}" onchange="setClo(this.value)"></label></section><section><label>Logo (en-tête et bons imprimés)<input type="file" accept="image/*" onchange="setLogo(this.files[0])"></label></section><section><label>Nom de votre société (imprimé sur les bons)<input value="${esc(db.soc||'')}" onchange="setSoc(this.value)"></label><label>Adresse, téléphone, RC, NIF, NIS, AI (imprimés sur la facture)<textarea rows="5" onchange="setInfo(this.value)">${esc(db.socInfo||'')}</textarea></label></section><section><h2>Exporter</h2><div class="row"><label>Contenu<select id="quoi"><option>Stock</option><option>Mouvements</option><option>Articles</option><option>Clients</option><option>Ateliers</option><option>Formules</option></select></label><button onclick="xl('xlsx')">Excel</button><button onclick="xl('csv')">CSV</button><button onclick="word()">Word</button><button onclick="pdf()">PDF</button></div><h2>Importer (Excel ou CSV)</h2><p>Utilisez un fichier Excel/CSV avec les mêmes colonnes que l'export de l'onglet (Articles, Clients, Ateliers, Formules ou Stock). Le format Stock importe les lignes dans un bon de réception à valider.</p><input type="file" accept=".xlsx,.xls,.csv" onchange="imp(this.files[0]);this.value=''"><h2>Base de données</h2>${NET?'':`<p><button class="p" onclick="activerAuto()">Sauvegarde automatique (10 min)</button> ${fichier?'Activée : '+esc(fichier.name):'Non activée'}</p>`}<div class="row"><button onclick="exporter()">Exporter la base</button><label>Importer la base (remplace tout)<input type="file" accept=".json,.gz" onchange="importer(this.files[0])"></label></div></section>`;
- if(tab=='Ateliers')h=gestVue()+`<section><div class="row">${inp('an','Nom de l’atelier','text')}<button class="p" onclick="addAt()">Enregistrer l’atelier</button>${manqueAt().length?`<button onclick="creerAteliers()">Créer les emplacements des ateliers de production (${manqueAt().length})</button>`:''}${manqueMag().length?`<button onclick="creerMagasins()">Créer les magasins (${manqueMag().length})</button>`:''}</div><div class="row" style="margin-top:8px"><button onclick="exporterTab('Ateliers','xlsx')">Exporter Excel</button><button onclick="exporterTab('Ateliers','csv')">Exporter CSV</button><label>Importer (Excel/CSV)<input type="file" accept=".xlsx,.xls,.csv" onchange="importerTab('Ateliers',this.files[0]);this.value=''"></label></div><p class="muted">Colonne attendue : Nom de l'atelier.</p>`+table(['Atelier','Valeur du stock DA',''],(db.at||[]).map(t=>tr([esc(t.nom),da(db.art.reduce((n,a)=>n+stock(a.id,t.id)[{r:0,k:1,m:2}[un(a)]]*cu(a.id),0)),btn('Supprimer',`delAt(${t.id},this)`)+' '+btn('Modifier',`modAtelier(${t.id})`)])))+'</section>';
+ if(tab=='Ateliers')h=`<section><h3>Ateliers et magasins</h3><div class="row">${inp('an',"Nom de l'atelier / magasin",'text')}<button class="p" onclick="addAt()">Enregistrer</button>${manqueAt().length?`<button onclick="creerAteliers()">Cr\u00e9er les ateliers manquants (${manqueAt().length})</button>`:''}${manqueMag().length?`<button onclick="creerMagasins()">Cr\u00e9er les magasins par d\u00e9faut (${manqueMag().length})</button>`:''}<button onclick="creerMagasinsAtelier()">Cr\u00e9er magasin PF et MP par atelier</button></div><div class="row" style="margin-top:8px"><button onclick="exporterTab('Ateliers','xlsx')">Exporter Excel</button><button onclick="exporterTab('Ateliers','csv')">Exporter CSV</button><label>Importer (Excel/CSV)<input type="file" accept=".xlsx,.xls,.csv" onchange="importerTab('Ateliers',this.files[0]);this.value=''"></label></div><p class="muted">Cr\u00e9ez ou modifiez un atelier ou un magasin, puis enregistrez. Le bouton \u00ab Cr\u00e9er magasin PF et MP par atelier \u00bb ajoute automatiquement un magasin mati\u00e8re premi\u00e8re et un magasin produit fini pour chaque atelier.</p>`+table(['Nom','Type','Valeur du stock DA',''],(db.at||[]).map(t=>tr([esc(t.nom),estMag(t.id)?'Magasin':'Atelier',da(db.art.reduce((n,a)=>n+stock(a.id,t.id)[{r:0,k:1,m:2}[un(a)]]*cu(a.id),0)),btn('Supprimer',`delAt(${t.id},this)`)+' '+btn('Modifier',`modAtelier(${t.id})`)])))+'</section>';
  if(tab=='Articles')h=`<section><div class="row">${inp('refa','Référence (vide = automatique)','text')}${inp('nom','Désignation','text')}<label>Type<select id="t">${Object.entries(T).map(([k,v])=>`<option value=\"${k}\">${v}</option>`).join('')}<option value="sf">Produit semi-fini</option></select></label><label>Atelier qui le produit<select id="sec">${Object.entries(SEC).map(([k,v])=>`<option value=\"${k}\">${v}</option>`).join('')}</select></label>${inp('pk','Kg par unité')}${inp('pm','Mètres par unité')}<label>Unité de mesure<select id="u">${Object.entries(U).map(([k,v])=>`<option value=\"${k}\">${v}</option>`).join('')}</select></label>${inp('px','Prix unitaire DA')}${inp('mini','Stock minimum (dans l’unité de l’article)')}<label><input type="checkbox" id="mlp"> Mètre linéaire pur (valorisé au mètre)</label><button class="p" onclick="addArt()">Enregistrer l’article</button></div><div class="row" style="margin-top:8px"><button onclick="exporterTab('Articles','xlsx')">Exporter Excel</button><button onclick="exporterTab('Articles','csv')">Exporter CSV</button><label>Importer (Excel/CSV)<input type="file" accept=".xlsx,.xls,.csv" onchange="importerTab('Articles',this.files[0]);this.value=''"></label></div><p class="muted">Colonnes attendues : Désignation, Type, Atelier (produit fini), Kg par unité, Mètres par unité, Valorisé par, Prix unitaire DA, Stock minimum kg.</p>`+table(['Référence','Désignation','Type','Unité de mesure','Kg/unité','M/unité','Prix DA',''],db.art.map(a=>tr([esc(a.rf),esc(a.nom),typeNom(a),choixUnite(a),f(a.pk),f(a.pm),`<input type=\"number\" step=\"any\" min=\"0\" value=\"${a.px||0}\" onchange=\"setPx(${a.id},this.value)\"> / ${U[un(a)]}`,btn('Supprimer',`delArt(${a.id},this)`)+' '+btn('Modifier',`modArt(${a.id})`)])))+'</section>';
  if(['Réception','Sortie','Transfert'].includes(tab)){
-  const prod=tab=='Production';
   h=`<section>${tab=='Transfert'?'<h3>Bon de transfert interne</h3>':''}<div class="row">${inp('date','Date','date',new Date().toLocaleDateString('en-CA'))}${inp('ref','Référence du bon','text')}${tab=='Sortie'?choixCl()+choixCmd():''}${tab=='Réception'?choixFr():''}</div>
   <div class="row"><label>Article<select id="a" onchange="unites();conv()">${db.art.map(a=>`<option value="${a.id}">${esc(lib(a))} (${T[a.t]})</option>`).join('')}</select></label>${inp('r','Unités').replace('>',' >').replace('<input','<input oninput="conv()"')}${inp('k','Kg réels')}${inp('m','Mètres lin.')}${tab=='Réception'?inp('p','Prix unitaire DA (vide = fiche)')+'<label>Prix par<select id="pu"><option value="k">kg</option><option value="m">mètre</option><option value="r">unité</option></select></label>':''}${tab=='Sortie'?inp('pv','Prix de vente DA')+'<label>Prix par<select id="pu"><option value="k">kg</option><option value="m">mètre</option><option value="r">unité</option></select></label>':''}${choix('el',tab=='Réception'?'Entrée dans':'Sortie de',0)}${tab=='Transfert'?choix('ev','Entrée dans',defL()):''}<button onclick="addLine()">Ajouter la ligne</button></div>`
   +(valoriser(lines,tab),table(['Article','Mouvement','Unités','Kg','M','Valeur DA',...(tab=='Sortie'?['Vente DA']:[]),tab=='Réception'?'Entrée dans':'Sortie de',...(tab=='Transfert'?['Entrée dans']:[]),''],lines.map((x,i)=>tr([esc(lib(art(x.a))),tab=='Transfert'?'Transfert':x.s>0?'Entrée':'Sortie',f(x.r),f(x.k),f(x.m),da(x.v),...(tab=='Sortie'?[da(vente(x))]:[]),`<select aria-label="Emplacement" onchange="majLigne(${i},'l',this.value)">${optL(x.l)}</select>`,...(tab=='Transfert'?[`<select aria-label="Destination" onchange="majLigne(${i},'to',this.value)">${optL(x.to)}</select>`]:[]),`<button onclick="lines.splice(${i},1);redraw()">Supprimer</button> `+btn('Modifier',`modLigne(${i})`)]))))
-  +`<div class="row">${prod?inp('perte','Déchets non recyclables (kg)'):''}<button class="p" onclick="valider()">Valider le bon</button></div></section>`;
+  +`<div class="row"><button class="p" onclick="valider()">Valider le bon</button></div></section>`;
  }
  if(tab=='Production'){
   ajusterDR();
@@ -722,17 +774,12 @@ function render(){
  if(tab=='Production'&&!cand('pf').length)h='<section><b>Aucun produit pour « '+SEC[sec]+' ».</b> Créez d’abord ses articles dans Articles : Type « Produit fini », Atelier « '+SEC[sec]+' ».</section>'+h;
  if(['Réception','Sortie','Transfert','Production'].includes(tab))h='<section><button onclick="repeter()">⟳ Répéter le dernier bon</button></section>'+h;
  if(TITRES[tab])h+=derniers(tab);
- $('app').innerHTML=h;unites();verrouLieu();majAlerte();if(mesL()&&(tab=='Stock'||tab=='Inventaire'))[...($('app').querySelector('select')?.options||[])].filter(o=>o.value===''||!aMoi(o.value)).forEach(o=>o.remove());if(tab=='Commandes')uniteCmd();if(tab=='Achats')uniteAch();if(tab=='Réception')[...($('el')?.options||[])].filter(o=>!estMag(o.value)).forEach(o=>o.remove());if(tab=='Inventaire')$('app').insertAdjacentHTML('afterbegin','<section><button onclick="imprimerComptage()">Imprimer la feuille de comptage (sans le théorique)</button></section>');if(tab=='Réemploi')reUnite();
+ $('app').innerHTML=h;unites();verrouLieu();majAlerte();if(mesL()&&(tab=='Stock'||tab=='Inventaire'))[...($('app').querySelector('select')?.options||[])].filter(o=>o.value===''||!aMoi(o.value)).forEach(o=>o.remove());if(tab=='Commandes')uniteCmd();if(tab=='Achats')uniteAch();if(tab=='Réception')[...($('el')?.options||[])].filter(o=>!estMag(o.value)).forEach(o=>o.remove());if(tab=='Réemploi')reUnite();
 }
 function pKeep(){const keep={};['date','ref','lieu'].forEach(i=>{if($(i))keep[i]=$(i).value}); pSync(); return keep}
 function pRerender(keep){render(); Object.keys(keep||{}).forEach(i=>{if($(i))$(i).value=keep[i]}); pCalc();}
 function redraw(){const keep={};['date','ref','lieu','el','ev','client','cmd','fr','ach'].forEach(i=>{if($(i))keep[i]=$(i).value}); if(tab==='Production'){pSync(); render(); Object.keys(keep).forEach(i=>{if($(i))$(i).value=keep[i]}); pCalc(); return;} render(); ['date','ref','el','ev','client','cmd','fr','ach'].forEach(i=>{if($(i)&&keep[i]!==undefined)$(i).value=keep[i]});}
 function conv(){const a=art($('a').value),r=num($('r').value);if(a&&r){if(a.pk)$('k').value=+(r*a.pk).toFixed(3);if(a.pm)$('m').value=+(r*a.pm).toFixed(3)}}
-function conv2(id){const a=art(id),r=num($('r'+id).value);if(a.pk)$('k'+id).value=r?+(r*a.pk).toFixed(3):'';if(a.pm)$('m'+id).value=r?+(r*a.pm).toFixed(3):''}
-function setKg(id,kg){const a=art(id),k=num(kg);if($('k'+id))$('k'+id).value=k?+k.toFixed(3):(kg===0?'0':'');
- if($('r'+id))$('r'+id).value=(a&&a.pk&&k)?+(k/a.pk).toFixed(3):(k?'':'');
- if($('m'+id))$('m'+id).value=(a&&a.pm&&a.pk&&k)?+(k*a.pm/a.pk).toFixed(3):(a&&a.pm&&k?+(k*a.pm).toFixed(3):(k?'':''));
-}
 function pSetArt(uid,val){const x=pLines.find(l=>String(l.uid)===String(uid));if(x){if(x.t=='mp')pLines.forEach(l=>{if(l.t=='dr'&&l.o==x.a)l.o=+val});x.a=+val;x.r=x.k=x.m='';['r','k','m'].forEach(c=>{const e=$(c+'_'+uid);if(e)e.value=''});redraw();}}
 function pAdd(t){const a=cand(t).find(x=>!pLines.some(l=>l.t==t&&l.a==x.id))||cand(t)[0];if(!a)return say('Aucun article de ce type.');const keep=pKeep();pLines.push({...pNew(t,a.id),l:+($('lieu')?.value??defP())});pRerender(keep);}
 function pDel(uid){const x=pLines.find(l=>String(l.uid)===String(uid));if(!x)return;const same=pLines.filter(l=>l.t==x.t);if(same.length<=1)return say('Impossible de supprimer la derniere ligne.');const keep=pKeep();pLines=pLines.filter(l=>String(l.uid)!==String(uid));pRerender(keep);}
@@ -769,8 +816,8 @@ function addArt(){const nom=$('nom').value.trim();if(!nom)return say('Saisissez 
  {const meme=z=>z.id!=modA&&z.nom.toLowerCase()==o.nom.toLowerCase();
   if(db.art.some(z=>meme(z)&&un(z)==o.u))return say('Cet article existe déjà en '+UW[o.u]+'.');
   if(db.art.some(meme)){o.nom+=' ('+UW[o.u]+')';if(db.art.some(meme))return say('Cet article existe déjà en '+UW[o.u]+'.')}}
- if(modA){if(o.t!=art(modA).t&&db.doc.some(d=>d.l.some(x=>x.a==modA)))return say('Type non modifiable : article déjà utilisé.');if(o.u!=un(art(modA))&&db.doc.some(d=>d.l.some(x=>x.a==modA)))return say('Unité non modifiable : article déjà utilisé. Créez un nouvel article.');Object.assign(art(modA),o)}else db.art.push({id:db.n++,...o});save();go('Articles')}
-function delArt(id,b){if((db.f||[]).some(r=>r.pf==id||r.a==id)||utilise(id))return say('Article utilisé dans des bons : supprimez-les d’abord.');if(!b.dataset.c){b.dataset.c=1;b.textContent='Confirmer';return}db.art=db.art.filter(a=>a.id!=id);save();render();say('Article supprimé.',true)}
+ if(modA){if(o.t!=art(modA).t&&db.doc.some(d=>d.l.some(x=>x.a==modA)))return say('Type non modifiable : article déjà utilisé.');if(o.u!=un(art(modA))&&db.doc.some(d=>d.l.some(x=>x.a==modA)))return say('Unité non modifiable : article déjà utilisé. Créez un nouvel article.');Object.assign(art(modA),o);logAct('Modification','Article',o.nom||('ID '+modA));}else{db.art.push({id:db.n++,...o});logAct('Création','Article',o.nom);}save();go('Articles')}
+function delArt(id,b){if((db.f||[]).some(r=>r.pf==id||r.a==id)||utilise(id))return say('Article utilisé dans des bons : supprimez-les d’abord.');if(!b.dataset.c){b.dataset.c=1;b.textContent='Confirmer';return}const a=art(id);db.art=db.art.filter(x=>x.id!=id);logAct('Suppression','Article',a?.nom||('ID '+id));save();render();say('Article supprimé.',true)}
 function addLine(){const a=art($('a').value);if(!a)return say('Créez d’abord un article.');
  const x={a:a.id,r:num($('r').value),k:num($('k').value),m:num($('m').value)};
  if(x.r<0||x.k<0||x.m<0||!(x.r||x.k||x.m))return say('Saisissez des quantités positives.');
@@ -792,9 +839,8 @@ function aideDR(){if(!mixte())return '';return [...new Set(pLines.filter(x=>x.t=
 function pRead(){pSync();return pLines.map(x=>({a:x.a,...qte(x,ficheQ(x)),s:x.t=='mp'?-1:1,t:x.t,l:x.l||0,...(x.t=='dr'?{o:pOrig(x)}:{})})).filter(x=>x.r||x.k||x.m)}
 function pApercu(){pSync();const L=pLines.map(x=>({uid:x.uid,a:x.a,...qte(x,ficheQ(x)),s:x.t=='mp'?-1:1,t:x.t,...(x.t=='dr'?{o:pOrig(x)}:{})}));
  valoriser(L,'Production',[]);L.forEach(x=>{const u=un(art(x.a));['r','k','m'].forEach(c=>{const e=$(c+'_'+x.uid);if(!e)return;const main=c==u;e.readOnly=!main;e.style.background=main?'':'#eef3ee';e.oninput=main?pCalc:null;if(!main)e.value=x[c]||''});const o=$('v_'+x.uid);if(o)o.textContent=x[u]?da(x.v):''});}
-function calcProd(){ if(tab==='Production'){pCalc();return;} }
 function bonProd(){
- if(tab==='Production'){
+  if(tab!='Production')return;
   pSync();
   const pfs=pLines.filter(x=>x.t=='pf'),mps=pLines.filter(x=>x.t=='mp'),drs=pLines.filter(x=>x.t=='dr');
   if(!pfs.length||!mps.length)return say('Ajoutez au moins un produit fini et une matière première.');
@@ -818,13 +864,8 @@ function bonProd(){
   if(sans)return say(lib(art(sans.a))+' : renseignez Kg et Mètres par unité dans la fiche, sinon la valeur est nulle.');
   pCalc();
   lines=pRead().map(x=>({a:x.a,r:x.r,k:x.k,m:x.m,s:x.s,l:x.l,...(x.o!=null?{o:x.o}:{})}));
-  valider(); return;
- }
- const D=detail(),glob=db.art.some(a=>a.t=='dr'&&['r','k','m'].some(c=>num($(c+a.id).value)));
- if([...document.querySelectorAll('#app input[type=number]')].some(i=>num(i.value)<0))return say('Saisissez des quantités positives.');
- if(D.some(x=>x.dk&&!x.dr))return say('Creez d\'abord un article de type dechet recyclable.');
- if((glob&&D.some(x=>x.dk))||(num($('perte').value)&&D.some(x=>x.nk)))return say('Dechets saisis deux fois : par matiere ou en global, pas les deux.');
- lines=lire();valider()}
+  valider();
+}
 let actif=Date.now();['click','keydown','touchstart'].forEach(e=>addEventListener(e,()=>actif=Date.now()));
 setInterval(()=>{if(NET&&moi&&!attente&&Date.now()-actif>18e5)location.reload()},60000);
 let edit=0,fait=false,modA=0,modAt=0;
@@ -837,7 +878,7 @@ function modArt(id){go('Articles');modA=id;const a=art(id);mettre({refa:a.rf,nom
 function modAtelier(id){go('Ateliers');modAt=id;mettre({an:nomL(id)})}
 function modCompte(i){const c=comptes[i];mettre({un:c.nom});$('ua').checked=c.admin;Object.keys(RIGHTS).forEach(k=>$('d_'+k).checked=c.droits.includes(k));const a=db.acc?.[cle(c.nom)];lieux().forEach(x=>$('al_'+x.id).checked=!!a?.l.includes(+x.id));ecrans().forEach((t,j)=>$('ae_'+j).checked=!!a?.e.includes(t))}
 function modLigne(i){const x=lines.splice(i,1)[0];redraw();const a=art(x.a);mettre({a:x.a,r:x.r,k:x.k,m:x.m,p:x.p,pv:x.pv,pu:x.pu||(a?un(a):'k')});$('el').value=x.l||0;if(x.to!=null)$('ev').value=x.to}
-function repeter(){const d=db.doc.filter(d=>d.type==tab&&concerne(d)&&(tab!='Production'||secDe(d)==sec)).sort((a,b)=>b.id-a.id)[0];if(!d)return say('Aucun bon à répéter.');modBon(d.id,true)}
+function repeter(){const d=db.doc.filter(d=>d.type==tab&&visible(d)&&!d.mm&&concerne(d)&&(tab!='Production'||secDe(d)==sec)).sort((a,b)=>b.id-a.id)[0];if(!d)return say('Aucun bon à répéter.');modBon(d.id,true)}
 function modBon(id,copie){const o=db.doc.find(x=>x.id==id);if(!copie&&o&&(o.att||o.rec||o.ret))return say('Un transfert envoyé ne se modifie pas : supprimez-le (avant confirmation) et refaites-le.');if(!copie&&!peut('modifier'))return say('Vous n’avez pas le droit de modifier un bon.');
  const d=db.doc.find(x=>x.id==id),t=d.type;if(t=='Production')sec=secDe(d);if(!ouvert(t))return say('Vous n’avez pas le droit de saisir ce type de bon.');go(t);edit=id;const de=d.l.find(x=>x.s<0)?.l,vers=d.l.find(x=>x.s>0)?.l;
  mettre({date:d.date,ref:d.ref,client:d.client,cmd:d.cmd,fr:d.fr,ach:d.ach});
@@ -857,7 +898,7 @@ function modBon(id,copie){const o=db.doc.find(x=>x.id==id);if(!copie&&o&&(o.att|
    render(); $('lieu').value=d.l[0].l||0; mettre({date:d.date,ref:d.ref,client:d.client,cmd:d.cmd,fr:d.fr,ach:d.ach});
    pCalc();
   }
-  else{lines=d.l.flatMap((x,i)=>{if(t=='Transfert'&&x.s<0)return[];const q=x[un(art(x.a))];return[{a:x.a,r:x.r,k:x.k,m:x.m,s:x.s,l:t=='Transfert'?d.l[i-1].l||0:x.l||0,...(t=='Transfert'?{to:x.l||0}:{}),...(t=='Réception'&&q?{p:x.v/q,pu:un(art(x.a))}:{}),...(x.pv?{pv:x.pv,pu:x.pu}:{})}]});redraw()}
+  else{lines=d.l.flatMap((x,i)=>{if(t=='Transfert'&&x.s<0)return[];const q=x[un(art(x.a))];return[{a:x.a,r:x.r,k:x.k,m:x.m,s:x.s,l:t=='Transfert'?d.l[i-1].l||0:x.l||0,...(t=='Transfert'?{to:d.att?d.att.to:x.l||0}:{}),...(t=='Réception'&&q?{p:x.v/q,pu:un(art(x.a))}:{}),...(x.pv?{pv:x.pv,pu:x.pu}:{})}]});redraw()}
   if(copie){edit=0;mettre({date:auj()});$('ref').value='';return say('Copie du bon '+d.ref+' : ajustez les quantités puis validez.')}
   say('Modification du bon : corrigez puis validez.')}
 /* contrôle de saisie : signale sans jamais bloquer */
@@ -865,7 +906,7 @@ function negDates(docs){const q=Object.create(null),R=[],vu=new Set(),T2=[...doc
  T2.forEach((d,i)=>{d.l.forEach(x=>{const k=x.a+'|'+(x.l||0);q[k]=(q[k]||0)+x.s*(x[un(art(x.a)||{})]||0);touched.add(k)});
   if(T2[i+1]?.date==d.date)return;for(const k of touched)if(q[k]<-.001&&!vu.has(k)){vu.add(k);const[a,l]=k.split('|').map(Number);R.push({k,a,l,date:d.date,q:q[k]})}touched=new Set()});return R}
 function controler(){if(!$('date').value)$('date').value=auj();const date=$('date').value,ref=$('ref').value.trim(),cl=$('client')?.value||'';
- const A=[];valoriser(lines,tab,tab=='Production'?detail():[]);
+ const A=[];valoriser(lines,tab);
  if(date>auj())A.push('date dans le futur');
  {const base=db.doc.filter(d=>d.id!=edit),deja=new Set(negDates(base).map(n=>n.k));negDates([...base,{date,l:lines.flatMap(({to,...x})=>tab=='Transfert'?[{...x,s:-1},{...x,s:1,l:to}]:[x])}]).filter(n=>!deja.has(n.k)).forEach(n=>A.push(lib(art(n.a))+' : stock négatif au '+n.date+' (bon antidaté)'))}
  if(ref&&db.doc.some(d=>d.type==tab&&d.ref.toLowerCase()==ref.toLowerCase()))A.push('référence '+ref+' déjà utilisée');
@@ -901,18 +942,18 @@ function enregistrer(avant){
  if(tab=='Production'){
   if(!lines.some(x=>x.s<0)||!lines.some(x=>x.s>0))return say('Il faut la matière consommée et au moins un produit obtenu.');
   if(lines.some(x=>mixte()?!x[un(art(x.a))]:!x.k))return say('En production, saisissez les kg sur chaque ligne (contrôle matière).');
-  d.det=detail();d.perte=(typeof pNrTotal==='function'?pNrTotal():num($('perte')?.value))+d.det.reduce((t,x)=>t+x.nk,0);d.ecart=-lines.reduce((t,x)=>t+x.s*x.k,0)-d.perte;
+  d.perte=pNrTotal();d.ecart=-lines.reduce((t,x)=>t+x.s*x.k,0)-d.perte;
   if(mixte()){d.mx=true;d.nrm=nrLignes();const t=u=>r3(d.nrm.filter(x=>un(art(x.a))==u).reduce((n,x)=>n+x.q,0));d.perte=t('k');d.perteM=t('m');d.ecart=0}}
- valoriser(lines,tab,tab=='Production'?detail():[]);
+ valoriser(lines,tab);
  if(lines.some(x=>x.v<0))return say('Les déchets recyclables dépassent la matière consommée : vérifiez les kg.');
  d.l=tab!='Transfert'?lines.map(x=>({...x,l:x.l||0})):lines.flatMap(({to,...x})=>[{...x,s:-1,l:x.l||0},{...x,s:1,l:TRANSIT}]);if(tab=='Transfert')d.att={to:lines[0].to};
  if(edit){d.id=edit;db.doc.splice(avant.findIndex(x=>x.id==edit),0,d)}else db.doc.push(d);
  if(negatif())return say('Modification impossible : une partie de ce stock a déjà été utilisée.');
- fait=true;recalcul();save();const e=d.ecart;const envoi=d.att?'Bon '+d.ref+' envoyé : en attente de validation par '+nomL(d.att.to)+'.':'';histo=d.type;bpVu=d.type=='Production'?d.id:0;go('Historique');if(bpVu)say('Bon '+d.ref+' enregistré : '+bonsP(d).length+' bons générés.');if(d.type=='Production'&&Math.abs(e)>.001)say('Bon enregistré avec un écart de '+f(e)+' kg.');if(A.length)say('Bon enregistré. À vérifier : '+A.join(' · '));if(envoi)say(envoi+(A.length?' À vérifier : '+A.join(' · '):''))}
+ fait=true;recalcul();logAct(edit?'Modification':'Création','Bon',d.type+' '+(d.ref||'')+' ('+(d.date||'')+')');save();const e=d.ecart;const envoi=d.att?'Bon '+d.ref+' envoyé : en attente de validation par '+nomL(d.att.to)+'.':'';histo=d.type;bpVu=d.type=='Production'?d.id:0;go('Historique');if(bpVu)say('Bon '+d.ref+' enregistré : '+bonsP(d).length+' bons générés.');if(d.type=='Production'&&Math.abs(e)>.001)say('Bon enregistré avec un écart de '+f(e)+' kg.');if(A.length)say('Bon enregistré. À vérifier : '+A.join(' · '));if(envoi)say(envoi+(A.length?' À vérifier : '+A.join(' · '):''))}
 function delDoc(id,b){const lies=db.doc.filter(x=>x.rec==id||x.ret==id);if(lies.length&&monAt()!==undefined)return say('Ce transfert est déjà validé : seul le responsable peut le supprimer.');if(lies.some(x=>clos(x.date)))return say(CLOS);if(facturee(id))return say('Bon facturé : annulez d’abord la facture.');if(clos(db.doc.find(x=>x.id==id).date))return say(CLOS);if(!peut('annuler'))return say('Vous n’avez pas le droit d’annuler un bon.');if(!b.dataset.c){b.dataset.c=1;b.textContent='Confirmer';return}
  const d=db.doc.find(x=>x.id==id),avant=db.doc;db.doc=avant.filter(x=>x!=d&&!lies.includes(x));
  if([d,...lies].some(o=>o.l.some(x=>stock(x.a,x.l||0).some(v=>v<-.001)))){db.doc=avant;return say('Annulation impossible : ce stock a déjà été consommé ou sorti.')}
- recalcul();save();render()}
+ recalcul();logAct('Suppression','Bon',(d?.type||'')+' '+(d?.ref||'')+' ('+(d?.date||'')+')');save();render()}
 function exporter(){db.exp=auj();save();const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(db)],{type:'application/json'}));a.download='stock_sauvegarde.json';a.click()}
 const donnees=q=>sansPrix(toutes(q));
 function toutes(q){
@@ -924,18 +965,20 @@ function toutes(q){
  return[['Date','Bon','Référence','Lieu','Article','Sens','Unités','Kg','Mètres','Valeur DA'],...db.doc.flatMap(d=>d.l.map(x=>[d.date,d.type,d.ref,nomL(x.l),lib(art(x.a)),x.s>0?'Entrée':'Sortie',x.r,x.k,x.m,Math.round((x.v||0)*100)/100]))]}
 function entetes(tab){
  if(tab=='Articles')return [['Référence','Désignation','Type','Atelier (produit fini)','Kg par unité','Mètres par unité','Valorisé par','Prix unitaire DA','Stock minimum kg']];
- if(tab=='Clients')return [['Raison sociale','Adresse','Téléphone','RC','NIF','NIS','AI']];
+ if(tab=='Clients')return [['Client ID','Raison sociale','Adresse','Téléphone','RC','NIF','NIS','AI']];
+ if(tab=='Actions history')return [['Date','Utilisateur','Action','Élément','Détail']];
  if(tab=='Ateliers')return [["Nom de l'atelier"]];
  if(tab=='Formules')return [['Produit fini','Matière','Kg pour 100 kg']];
- if(tab=='Stock')return [['Référence','Article','Type','Unités','Kg','Mètres lin.','PU / unité','PU / kg','PU / m','Valeur totale','État Mouvement','Valeur Initiale','Quantité Initiale','Valeur Entrée','Valeur Sortie','Quantité Sortie','Quantité Finale','Valeur Finale']];
+ if(tab=='Stock')return [['Référence','Article','Type','Unités','Kg','Mètres lin.','PU / unité','PU / kg','PU / m','Valeur totale','État Mouvement','Valeur Entrée','Valeur Sortie','Quantité Sortie','Quantité Finale','Valeur Finale']];
  return [[]];
 }
 function lignesExport(tab){
  if(tab=='Articles')return db.art.map(a=>[a.rf,a.nom,typeNom(a),SEC[secDe(a)]||'',a.pk||0,a.pm||0,U[un(a)],a.px||0,a.min||0]);
- if(tab=='Clients')return (db.cl||[]).map(c=>[c.nom||'',c.adr||'',c.tel||'',c.rc||'',c.nif||'',c.nis||'',c.ai||'']);
+ if(tab=='Clients')return (db.cl||[]).map(c=>[c.cid||'',c.nom||'',c.adr||'',c.tel||'',c.rc||'',c.nif||'',c.nis||'',c.ai||'']);
+ if(tab=='Actions history')return (db.log||[]).map(x=>[x.date||'',x.user||'',x.action||'',x.entite||'',x.detail||'']);
  if(tab=='Ateliers')return (db.at||[]).map(a=>[a.nom]);
  if(tab=='Formules')return (db.f||[]).map(r=>[art(r.pf)?.nom||'',art(r.a)?.nom||'',r.q]);
- if(tab=='Stock'){const l=vu===''?undefined:+vu;return db.art.map(a=>{const q=stock(a.id,l),v=l===undefined?sval(a.id):q[IQ[un(a)]]*cu(a.id);const pu=i=>q[i]>.0005?Math.round(v/q[i]*100)/100:'';const m=mvtStock(a.id,l);return [a.rf,a.nom,T[a.t],r2(q[0]),r2(q[1]),r2(q[2]),pu(0),pu(1),pu(2),Math.round(v*100)/100,m.etat,r2(m.vi),r2(m.qi),r2(m.ve),r2(m.vs),r2(m.qs),r2(m.qf),r2(m.vf)]});}
+ if(tab=='Stock'){const l=vu===''?undefined:+vu;return db.art.map(a=>{const q=stock(a.id,l),v=l===undefined?sval(a.id):q[IQ[un(a)]]*cu(a.id);const pu=i=>q[i]>.0005?Math.round(v/q[i]*100)/100:'';const m=mvtStock(a.id,l);return [a.rf,a.nom,T[a.t],r2(q[0]),r2(q[1]),r2(q[2]),pu(0),pu(1),pu(2),Math.round(v*100)/100,m.etat,r2(m.ve),r2(m.vs),r2(m.qs),r2(m.qf),r2(m.vf)]});}
  return [];
 }
 async function lireTableau(file){
@@ -971,15 +1014,15 @@ async function importerTab(tab,file){
    save(); go('Articles'); say(R.length+' article(s) importé(s).'+(gardes.length?' Unité et type conservés (article déjà mouvementé) : '+gardes.join(', '):''));
   } else if(tab=='Clients'){
    const manq=R.find(x=>!String(x['Raison sociale']||'').trim());
-   if(manq)return say("Import Clients refusé : colonne \"Raison sociale\" obligatoire (colonnes attendues : Raison sociale, Adresse, Téléphone, RC, NIF, NIS, AI).");
+   if(manq)return say("Import Clients refusé : colonne \"Raison sociale\" obligatoire (colonnes attendues : Client ID, Raison sociale, Adresse, Téléphone, RC, NIF, NIS, AI).");
    db.cl=db.cl||[]; R.forEach(x=>{const nom=String(x['Raison sociale']).trim(); let c=db.cl.find(z=>(z.nom||'').toLowerCase()===nom.toLowerCase()); if(!c){c={id:db.n++,nom};db.cl.push(c)}
-    Object.assign(c,{nom, adr:String(x['Adresse']||'').trim(), tel:String(x['Téléphone']||'').trim(), rc:String(x['RC']||'').trim(), nif:String(x['NIF']||'').trim(), nis:String(x['NIS']||'').trim(), ai:String(x['AI']||'').trim()});
+    Object.assign(c,{cid:String(x['Client ID']||c.cid||'').trim(), nom, adr:String(x['Adresse']||'').trim(), tel:String(x['Téléphone']||'').trim(), rc:String(x['RC']||'').trim(), nif:String(x['NIF']||'').trim(), nis:String(x['NIS']||'').trim(), ai:String(x['AI']||'').trim()});
    });
    save(); go('Clients'); say(R.length+' client(s) importé(s).');
   } else if(tab=='Ateliers'){
    const manq=R.find(x=>!String(x["Nom de l'atelier"]||x['Nom']||'').trim());
    if(manq)return say("Import Ateliers refusé : colonne \"Nom de l'atelier\" obligatoire.");
-   db.at=db.at||[]; R.forEach(x=>{const nom=String(x["Nom de l'atelier"]||x['Nom']||'').trim(); if(!nom) return; if(db.at.some(z=>z.id!=modAt&&z.nom.toLowerCase()===nom.toLowerCase())) return; db.at.push({id:db.n++,nom}); });
+   db.at=db.at||[]; R.forEach(x=>{const nom=String(x["Nom de l'atelier"]||x['Nom']||'').trim(); if(!nom) return; if(lieux().some(z=>z.nom.toLowerCase()===nom.toLowerCase())) return; db.at.push({id:db.n++,nom}); });
    save(); go('Ateliers'); say(R.length+' atelier(s) importé(s).');
   } else if(tab=='Formules'){
    const nomA=trouveArt;

@@ -1,4 +1,4 @@
-﻿/* Suite multi-applications : une base commune (stockOuate1), catalogue d'articles commun,
+/* Suite multi-applications : une base commune (stockOuate1), catalogue d'articles commun,
    une application filtrée par atelier/magasin, et une consolidation automatique. */
 const BASE_SCREENS = ['Stock', 'Inventaire', 'Transfert', 'Réception transfert interne',
   'Journal', 'Historique', 'À vérifier', 'Articles', 'Apparence'];
@@ -20,60 +20,40 @@ const UNITS = [
   { key: 'mag_pf_roule', title: 'Magasin produit fini roulé', unit: 'Magasin produit fini roulé', home: 'Stock', prod: false }
 ];
 
-const UKEY = document.body.dataset.unit || '';
+const UKEY = new URLSearchParams(location.search).get('u') || '';
 let UNIT_CFG = UNITS.find(x => x.key === UKEY) || null;
-let IS_CONSO = document.body.dataset.consolidation === '1';
+let IS_CONSO = UKEY === 'consolidation';
+const ATF_KEYS = ['bande', 'couture', 'roule'];
 
 const SUITE = [
   ['index.html', 'Accueil'],
-  ['suite.html', 'Suite unifiée'],
-  ['consolidation.html', 'Consolidation'],
-  ...UNITS.filter(u => u.prod).map(u => ['atelier-' + u.key + '.html', u.title]),
-  ...UNITS.filter(u => !u.prod).map(u => ['atelier-' + u.key + '.html', u.title]),
-  ['stock_production_acces_utilisateurs.html', 'Version complète']
+  ['app.html?u=consolidation', 'Consolidation'],
+  ...UNITS.map(u => ['app.html?u=' + u.key, u.title]),
+  ['app.html', 'Version complète']
 ];
 
-if (UNIT_CFG) {
-  window.APP_CONFIG = {
-    localOnly: true,
-    title: UNIT_CFG.title,
-    unit: UNIT_CFG.unit,
-    home: UNIT_CFG.home,
-    screen: UNIT_CFG.screen || UNIT_CFG.home,
-    modules: [UNIT_CFG.home, ...BASE_SCREENS]
-  };
-} else if (IS_CONSO) {
-  window.APP_CONFIG = {
-    localOnly: true,
-    title: 'Consolidation',
-    home: 'Tableau de bord',
-    modules: ['Tableau de bord', 'Fournisseurs', 'Achats', 'Réception achats',
-      ...Object.values({ o: 'Production ouate', w: 'Production ouatinage', f: 'Fibre cardée',
-        b: 'Production mousse atelier blocs', d1: 'Production mousse découpe roulé',
-        d2: 'Production mousse découpe clients', r: 'Production atelier roulé' }),
-      'Transfert', 'Réception transfert interne', 'Clients', 'Commandes', 'Sortie', 'Factures',
-      ...BASE_SCREENS, 'Contrôle', 'Rapport mensuel', 'États', 'Formules', 'Fichiers']
-  };
-} else {
-  window.APP_CONFIG = {};
-}
+const unitConfig = u => ({ localOnly: true, title: u.title, unit: u.unit, home: u.home,
+  modules: [u.home, ...BASE_SCREENS] });
+const CONSO_CONFIG = { localOnly: true, title: 'Consolidation', home: 'Tableau de bord',
+  modules: ['Tableau de bord', 'Fournisseurs', 'Achats', 'Réception achats',
+    'Production ouate', 'Production ouatinage', 'Fibre cardée', 'Production mousse atelier blocs',
+    'Production mousse découpe roulé', 'Production mousse découpe clients', 'Production atelier roulé',
+    'Transfert', 'Réception transfert interne', 'Clients', 'Commandes', 'Sortie', 'Factures',
+    ...BASE_SCREENS, 'Contrôle', 'Rapport mensuel', 'États', 'Formules', 'Fichiers'] };
 
-const CONSO_MODULES = (IS_CONSO && window.APP_CONFIG.modules) ? window.APP_CONFIG.modules.slice() : [];
+window.APP_CONFIG = UNIT_CFG ? unitConfig(UNIT_CFG) : IS_CONSO ? CONSO_CONFIG : { localOnly: true };
 
 if (window.APP_CONFIG.title) document.title = window.APP_CONFIG.title + ' — Stock et production';
-document.querySelector('h1').innerHTML =
-  '<span>' + (window.APP_CONFIG.title || 'Stock et production') + '</span>' +
-  '<small>' + (UNIT_CFG ? 'Unité : ' + UNIT_CFG.unit : IS_CONSO ? 'Vue globale automatique' : 'Base partagée') + '</small>';
+const HERE = 'app.html' + (UKEY ? '?u=' + UKEY : '');
 document.getElementById('suite').innerHTML = SUITE
-  .map(([href, label]) => '<a href="' + href + '"' +
-    (location.pathname.endsWith('/' + href) ? ' class="on"' : '') + '>' + label + '</a>')
+  .map(([href, label]) => '<a href="' + href + '"' + (href === HERE ? ' class="on"' : '') + '>' + label + '</a>')
   .join('');
 
 /* Masque les boutons d'ateliers voisins injectés après le rendu par l'extension couture/bande/roulé. */
 const filtrerAtf = () => {
-  const key = UNIT_CFG && ['bande', 'couture', 'roule'].includes(UNIT_CFG.key) ? UNIT_CFG.key : null;
+  const key = UNIT_CFG && ATF_KEYS.includes(UNIT_CFG.key) ? UNIT_CFG.key : null;
   document.querySelectorAll('#nav button[id^="atf_"]')
-    .forEach(b => { b.hidden = !key || b.id !== 'atf_' + key; });
+    .forEach(b => { b.hidden = key ? b.id !== 'atf_' + key : false; });
   if (typeof SEC === 'undefined') return;
   const base = [...document.querySelectorAll('#nav button')].find(b => b.getAttribute('onclick') === `go('${SEC.r}')`);
   if (base) base.hidden = !!key;
@@ -85,6 +65,7 @@ filtrerAtf();
 window.APP_INIT = function () {
   const nom = UNIT_CFG ? UNIT_CFG.unit : null;
   if (!nom) {
+    if (!IS_CONSO) return;
     const manquants = [...new Set([...EMPL, ...MAGS, ...UNITS.map(u => u.unit)])]
       .filter(n => n !== 'Magasin central' && !lieux().some(l => cle(l.nom) === cle(n)));
     if (manquants.length) {
@@ -106,12 +87,12 @@ window.APP_INIT = function () {
   db.acc[cle(user)] = { l: [id], e: window.APP_CONFIG.modules };
   moi = { nom: user, admin: false };
   if (UNIT_CFG.sec) sec = UNIT_CFG.sec;
-  if (['bande', 'couture', 'roule'].includes(UNIT_CFG.key)) atf = UNIT_CFG.key;
+  if (ATF_KEYS.includes(UNIT_CFG.key)) atf = UNIT_CFG.key;
 };
 
 /* Consolidation automatique : synthèse temps réel de toutes les unités sur le tableau de bord. */
 window.APP_AFTER_RENDER = function () {
-  if (UNIT_CFG && ['bande', 'couture', 'roule'].includes(UNIT_CFG.key) && tab === 'Production') {
+  if (UNIT_CFG && ATF_KEYS.includes(UNIT_CFG.key) && tab === 'Production') {
     mmVue(UNIT_CFG.key);
   }
   if (!IS_CONSO || tab !== 'Tableau de bord') return;
@@ -134,7 +115,7 @@ window.APP_AFTER_RENDER = function () {
     });
     const att = db.doc.filter(d => enAttente(d) && d.att && +d.att.to === lid).length;
     return '<tr><td>' + esc(u.title) + '</td><td>' + da(val) + '</td><td>' + da(prod) +
-      '</td><td>' + nBons + '</td><td>' + att + '</td><td><a href="atelier-' + u.key + '.html">Ouvrir</a></td></tr>';
+      '</td><td>' + nBons + '</td><td>' + att + '</td><td><a href="app.html?u=' + u.key + '">Ouvrir</a></td></tr>';
   }).filter(Boolean).join('');
   const el = document.createElement('section');
   el.id = 'conso_auto';
@@ -145,33 +126,23 @@ window.APP_AFTER_RENDER = function () {
   document.getElementById('app').appendChild(el);
 };
 
-/* Changement d'unité à chaud dans suite.html : même document, même base en mémoire. */
+/* Changement d'unité à chaud (consolidation) : même document, même base en mémoire. */
 window.APPSUITE = {
   switchTo(key) {
-    if (key === 'consolidation') {
-      UNIT_CFG = null; IS_CONSO = true;
-      _ACFG = { localOnly: true, title: 'Consolidation', home: 'Tableau de bord', modules: CONSO_MODULES };
-      _APP_MODULES = new Set(_ACFG.modules);
-      moi = null;
-      tab = 'Tableau de bord'; lines = [];
-      go('Tableau de bord');
-    } else {
-      const u = UNITS.find(x => x.key === key);
-      if (!u) return;
-      UNIT_CFG = u; IS_CONSO = false;
-      _ACFG = { localOnly: true, title: u.title, unit: u.unit, home: u.home,
-        screen: u.screen || u.home, modules: [u.home, ...BASE_SCREENS] };
-      _APP_MODULES = new Set(_ACFG.modules);
-      window.APP_CONFIG = _ACFG;
+    const u = UNITS.find(x => x.key === key);
+    if (!u && key !== 'consolidation') return;
+    UNIT_CFG = u || null; IS_CONSO = !u;
+    _ACFG = window.APP_CONFIG = u ? unitConfig(u) : CONSO_CONFIG;
+    _APP_MODULES = new Set(_ACFG.modules);
+    if (u) {
       window.APP_INIT();
       if (u.sec) sec = u.sec;
-      if (['bande', 'couture', 'roule'].includes(u.key)) atf = u.key;
-      const k = u.sec || null;
-      const target = k ? SEC[k] : u.home;
-      go(target);
+      if (ATF_KEYS.includes(u.key)) atf = u.key;
+      go(u.sec ? SEC[u.sec] : u.home);
+    } else {
+      moi = null;
+      go('Tableau de bord');
     }
-    document.querySelector('h1').innerHTML = '<span>' + esc(_ACFG.title) + '</span><small>' +
-      (UNIT_CFG ? 'Unité : ' + esc(UNIT_CFG.unit) : 'Vue globale automatique') + '</small>';
     document.querySelectorAll('#unitbar button').forEach(a => a.classList.toggle('on', a.dataset.key === key));
     document.title = _ACFG.title + ' — Stock et production';
     filtrerAtf();

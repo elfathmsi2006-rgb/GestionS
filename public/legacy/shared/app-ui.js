@@ -52,7 +52,7 @@
     'Tableau de bord': 'Vue d’ensemble et consolidation automatique. Cliquez sur une unité pour ouvrir son tableau de bord.',
     'Stock': 'Quantités et valeur du stock de cette unité uniquement. Vérifiez le magasin sélectionné.',
     'Inventaire': 'Saisissez les quantités relevées, puis validez le comptage.',
-    'Transfert interne': 'Étape 1 : préparez l’envoi vers une autre unité. L’expéditeur et le destinataire doivent être exacts.',
+    'Transfert': 'Étape 1 : préparez l’envoi vers une autre unité. L’expéditeur et le destinataire doivent être exacts.',
     'Réception transfert interne': 'Étape 2 : le destinataire confirme la réception pour mettre à jour les deux stocks.',
     'Journal': 'Historique des bons enregistrés pour cette unité.',
     'Historique': 'Consultation des mouvements passés.',
@@ -132,7 +132,7 @@
     const rows = [];
     const els = [...$('app').querySelectorAll('input,select,textarea')];
     for (const el of els) {
-      if (el.type === 'hidden' || el.type === 'file' || el.classList.contains('q')) continue;
+      if (el.type === 'hidden' || el.type === 'file' || el.closest('.fbar')) continue;
       if (!el.offsetParent && el.offsetHeight === 0) continue;
       const v = el.type === 'checkbox' ? (el.checked ? 'Oui' : 'Non')
         : el.tagName === 'SELECT' ? (el.selectedOptions[0]?.textContent.trim() || '—')
@@ -211,6 +211,7 @@
         if (problems.length) return;
         const b = pendingBtn;
         armed = true;
+        if (del) b.dataset.c = '1';
         setTimeout(() => b.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })), 0);
       }
     });
@@ -242,7 +243,6 @@
   };
   btn.addEventListener('click', () => set(!isOpen()));
   back.addEventListener('click', () => set(false));
-  nav.addEventListener('click', e => { if (e.target.closest('button')) set(false); });
+  // Ne pas fermer le tiroir au clic sur un élément ; fermeture via bouton hamburger ou fond.
   document.addEventListener('keydown', e => { if (e.key === 'Escape' && isOpen()) set(false); });
-  window.toggleNav = () => set(!isOpen());
 })();

@@ -1,15 +1,16 @@
 import { useRef, useState } from 'react';
 
+const START = 'app.html';
 const PAGES = [
-  ['suite.html', 'Suite unifiée'], ['consolidation.html', 'Consolidation'], ['index.html', 'Accueil'],
-  ['atelier-ouate.html', 'Atelier ouate'], ['atelier-ouatinage.html', 'Atelier ouatinage'],
-  ['atelier-fibre.html', 'Atelier fibre cardée'], ['atelier-blocs.html', 'Atelier blocs mousse'],
-  ['atelier-decoupe_roule.html', 'Atelier découpe roulé'], ['atelier-decoupe_clients.html', 'Atelier découpe clients'],
-  ['atelier-roule.html', 'Atelier roulé'], ['atelier-bande.html', 'Atelier découpe bande'],
-  ['atelier-couture.html', 'Atelier couture'], ['atelier-mag_central.html', 'Magasin central'],
-  ['atelier-mag_accessoires.html', 'Magasin accessoires'], ['atelier-mag_fibre.html', 'Magasin fibre'],
-  ['atelier-mag_pf.html', 'Magasin produit fini'], ['atelier-mag_pf_roule.html', 'Magasin produit fini roulé'],
-  ['stock_production_acces_utilisateurs.html', 'Version complète'],
+  ['index.html', 'Accueil'], ['app.html?u=consolidation', 'Consolidation'],
+  ['app.html?u=ouate', 'Atelier ouate'], ['app.html?u=ouatinage', 'Atelier ouatinage'],
+  ['app.html?u=fibre', 'Atelier fibre cardée'], ['app.html?u=blocs', 'Atelier blocs mousse'],
+  ['app.html?u=decoupe_roule', 'Atelier découpe roulé'], ['app.html?u=decoupe_clients', 'Atelier découpe clients'],
+  ['app.html?u=roule', 'Atelier roulé'], ['app.html?u=bande', 'Atelier découpe bande'],
+  ['app.html?u=couture', 'Atelier couture'], ['app.html?u=mag_central', 'Magasin central'],
+  ['app.html?u=mag_accessoires', 'Magasin accessoires'], ['app.html?u=mag_fibre', 'Magasin fibre'],
+  ['app.html?u=mag_pf', 'Magasin produit fini'], ['app.html?u=mag_pf_roule', 'Magasin produit fini roulé'],
+  [START, 'Version complète'],
 ] as const;
 
 declare global { interface Window { I18N?: { set(l: string): void; readonly lang: string; t(s: string, l: string): string } } }
@@ -18,7 +19,7 @@ const BASE = `${import.meta.env.BASE_URL}legacy/`;
 
 export default function App() {
   const frame = useRef<HTMLIFrameElement>(null);
-  const [page, setPage] = useState('stock_production_acces_utilisateurs.html');
+  const [page, setPage] = useState<string>(START);
 
   const [lang, setLang] = useState(() => window.I18N?.lang ?? 'fr');
   const t = (s: string) => window.I18N?.t(s, lang) ?? s;
@@ -34,8 +35,9 @@ export default function App() {
   };
   // Keeps the menu in step when a link inside the application changes page.
   const sync = () => {
-    const file = frame.current?.contentWindow?.location.pathname.split('/').pop();
-    if (file) setPage(file);
+    const location = frame.current?.contentWindow?.location;
+    const file = location?.pathname.split('/').pop();
+    if (file) setPage(file + location!.search);
     frame.current?.contentWindow?.I18N?.set(lang);
   };
 
@@ -55,7 +57,7 @@ export default function App() {
           ))}
         </div>
       </header>
-      <iframe ref={frame} src={`${BASE}stock_production_acces_utilisateurs.html`} onLoad={sync} title="Stock et production" />
+      <iframe ref={frame} src={BASE + START} onLoad={sync} title="Stock et production" />
     </div>
   );
 }

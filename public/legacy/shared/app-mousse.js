@@ -1,4 +1,4 @@
-﻿
+
 /* Mousse au cm : blocs, grattage, découpe. Chaque opération crée un bon normal (stock, journal, valeur). */
 const mmE={brut:'Bloc brut',gratte:'Bloc gratté',petit:'Petit bloc',mat:'Matelas',rouleau:'Rouleau',plaque:'Plaque'};
 let mmOp='prod',mmF='';
@@ -46,16 +46,7 @@ function mmVue(op){mmOp=op||mmOp;say('');const lots=mmLots();
  if(mmOp!='prod')mmLigne()}
 const mmCm=d=>d.L*d.W*d.H;
 function mmPrix(id,v){art(id).pcm=num(v);save();mmVue();say('Prix enregistré.')}
-function mmCherche(t){const n=x=>x.toLowerCase().replace(/[x*]/g,'×'),m=n(t).split(' ').filter(Boolean);
- $('app').querySelectorAll('section')[1].querySelectorAll('tr').forEach((r,i)=>{if(i)r.style.display=m.every(w=>n(r.textContent).includes(w))?'':'none'})}
-function mmReste(){const c=mmLots().find(c=>c.k==$('mlot').value);if(!c)return say('Choisissez le bloc.');
- const h=+(c.dm.H-[...document.querySelectorAll('.mo')].reduce((s,e)=>{const v=[...e.querySelectorAll('input')].map(i=>num(i.value));return s+v[2]*v[3]},0)).toFixed(2);
- if(h<=0)return say('Il ne reste pas de hauteur dans ce bloc.');mmLigne();const e=[...document.querySelectorAll('.mo')].pop();
- e.querySelector('select').value='plaque';e.querySelectorAll('input').forEach((i,n)=>i.value=[c.dm.L,c.dm.W,h,1][n]);say('Vérifiez la plaque proposée, puis validez.')}
-function mmNav(){}
-const mmR=render;render=function(){mmR.apply(this,arguments);mmNav()};
 for(const n of ['modBon','repeter']){const o=window[n];window[n]=function(id){if(db.doc.find(d=>d.id==id)?.mm)return say('Bon mousse : supprimez-le puis ressaisissez-le.');return o.apply(this,arguments)}}
-mmNav();
 /* Découpe automatique : commande -> matelas + restes (quantités par bloc) */
 function mmPlan(b,L,W,cmd,k=1){let [x,y]=[L,W];const nb=(p,q)=>Math.floor(b.L/p+1e-9)*Math.floor(b.W/q+1e-9);if(nb(W,L)>nb(L,W))[x,y]=[W,L];
  const nx=Math.floor(b.L/x+1e-9),ny=Math.floor(b.W/y+1e-9),cols=Array(nx*ny*k).fill(b.H),out=new Map(),manque=[],r=v=>Math.round(v*100)/100;
@@ -81,8 +72,6 @@ const mmVueStd=mmVue;mmVue=function(op){mmVueStd(op);
  if(mmOp=='prod'&&db.mmStd)for(const k of ['L','W','H'])$('m'+k).value=db.mmStd[k];
  if(mmOp=='grat')$('mlines').insertAdjacentHTML('beforebegin','<h3>Mesures réelles du bloc gratté</h3><p>Mesurez le bloc après grattage. Des mesures différentes : une saisie par bloc.</p>')};
 /* Transfert des blocs, matelas et plaques entre magasins, avec leurs mesures */
-function mmTransfert(i){const c=mmLots()[i],q=mmQ('ms'+i),to=+$('mvers').value;if(!q||q>c.n)return say('Quantité invalide.');if(to==c.l)return say('Choisissez un autre magasin.');
- const u=(sg,l)=>mmLine(c.a,sg,q,c.kg*q/c.n,c.v*q/c.n,l,c.dm);mmBon('Transfert','d2',[u(-1,c.l),u(1,to)])}
 const mmVueTr=mmVue;mmVue=function(op){mmVueTr(op);if(ATF[mmOp])return;const L=mmLots();
  document.querySelectorAll('[onclick^="mmSortie("]').forEach(b=>{const i=+b.getAttribute('onclick').match(/\d+/)[0];b.insertAdjacentHTML('afterend',` <button onclick="mmTransfert(${i})">Transférer</button>`)});
  const q=document.querySelector('[onclick^="mmTransfert("]');if(q)q.closest('table').insertAdjacentHTML('beforebegin','<div class="row">'+mmSel('mvers','Transférer vers',lieux().map(a=>[a.id,a.nom]))+'</div>')};
@@ -108,9 +97,9 @@ function trMag(id,l,i){const k=l+'_'+id+'_'+i,q=num($('tq'+k).value),to=+$('td'+
  if(!confirm('Envoyer '+f(q)+' de '+lib(art(id))+(c?' '+mmD(c.dm):'')+'\nDe : '+nomL(l)+'\nVers : '+nomL(to)+' ?'))return;
  db.doc.push({id:db.n++,type:'Transfert',ref:numero('Transfert'),date,sec:'d2',...(c?{mm:1}:{}),att:{to},l:[li(-1,l),li(1,TRANSIT)],...(moi?{par:moi.nom}:{})});save();render();say('Envoyé : en transit jusqu’à la réception.')}
 /* Page Mousse au cm : même envoi avec réception */
-mmTransfert=function(i){const c=mmLots()[i],q=mmQ('ms'+i),to=+$('mvers').value;if(!q||q>c.n||!Number.isInteger(q))return say('Quantité invalide.');if(to==c.l)return say('Choisissez un autre magasin.');
+function mmTransfert(i){const c=mmLots()[i],q=mmQ('ms'+i),to=+$('mvers').value;if(!q||q>c.n||!Number.isInteger(q))return say('Quantité invalide.');if(to==c.l)return say('Choisissez un autre magasin.');
  if(!confirm('Envoyer '+q+' × '+mmD(c.dm)+'\nDe : '+nomL(c.l)+'\nVers : '+nomL(to)+' ?'))return;
- const u=(s,l)=>({...mmLine(c.a,s,q,c.kg*q/c.n,c.v*q/c.n,l,c.dm)});db.doc.push({id:db.n++,type:'Transfert',ref:numero('Transfert'),date:$('mdt').value||auj(),sec:'d2',mm:1,att:{to},l:[u(-1,c.l),u(1,TRANSIT)],...(moi?{par:moi.nom}:{})});save();render();mmVue();say('Envoyé : en transit jusqu’à la réception.')};
+ const u=(s,l)=>({...mmLine(c.a,s,q,c.kg*q/c.n,c.v*q/c.n,l,c.dm)});db.doc.push({id:db.n++,type:'Transfert',ref:numero('Transfert'),date:$('mdt').value||auj(),sec:'d2',mm:1,att:{to},l:[u(-1,c.l),u(1,TRANSIT)],...(moi?{par:moi.nom}:{})});save();render();mmVue();say('Envoyé : en transit jusqu’à la réception.')}
 /* Réception des blocs, matelas et plaques : comptage en pièces, sans écart possible */
 function receptionDim(){const D=aRecevoir().filter(d=>d.mm);if(!D.length)return'';
  return '<section><h3>Mousse à réceptionner</h3>'+table(['Bon','Désignation','De → Vers','Pièces comptées',''],D.map(d=>{const x=d.l[1];return tr([esc(d.ref),esc(art(x.a)?.nom+' '+mmD(x.dm)),esc(nomL(d.l[0].l)+' → '+nomL(d.att.to)),`<input id="rd${d.id}" type="number" style="width:80px">`,`<button onclick="recDim(${d.id},false)">Confirmer</button> <button onclick="recDim(${d.id},true)">Refuser (retour)</button>`])}))+'</section>'}
@@ -144,8 +133,79 @@ function roulValider(){const a=+$('rpa').value,N=mmQ('rN'),dm={e:'fini',L:mmQ('r
 const mmVueRl=mmVue;mmVue=function(op){if(ATF[op||mmOp]){atf=op||mmOp;mmVueRl('prod');mmOp=atf;roulVue();return}
  mmVueRl(op);const b=$('app').querySelector('button[onclick="mmVue(\'d2\')"]');if(b)b.insertAdjacentHTML('afterend',[['roule','Production matelas roulé'],['bande','Production découpe bande'],['couture','Production couture']].map(([k,t])=>` <button onclick="mmVue('${k}')">${t}</button>`).join(''))};
 /* Accès direct depuis le menu principal */
-function atfNav(){if($('atf_couture'))return;const r=[...$('nav').querySelectorAll('button')].find(b=>b.getAttribute('onclick')==`go('${SEC.r}')`);if(!r)return;
- r.after(...[['bande','Production découpe bande'],['couture','Production couture'],['roule','Production matelas roulé']].map(([k,t])=>{const b=document.createElement('button');b.id='atf_'+k;b.textContent=t;b.onclick=()=>mmVue(k);return b}))}
+const navGroupsOpen={roule:false,mclient:false,mroule:false};
+function navGroupSync(id){
+  const nav=$('nav'); if(!nav) return;
+  const sub=nav.querySelector('.nav-sub[data-group="'+id+'"]');
+  const r=nav.querySelector('button[data-group="'+id+'"]');
+  const open=!!navGroupsOpen[id];
+  if(sub) sub.classList.toggle('open',open);
+  if(r){ r.setAttribute('aria-expanded', String(open)); const chev=r.querySelector('.chev'); if(chev) chev.textContent=open?'▾':'▸'; }
+}
+function buildNavGroup(nav, anchor, cfg){
+  if(!anchor||nav.querySelector('.nav-sub[data-group="'+cfg.id+'"]')) return;
+  const childActive=cfg.items.some(it=>it.active());
+  const hasActive=childActive || !!(cfg.active&&cfg.active());
+  if(hasActive) navGroupsOpen[cfg.id]=true;
+  const btn=document.createElement('button');
+  btn.type='button'; btn.dataset.group=cfg.id; btn.className='nav-group-toggle'+(hasActive?' on':'');
+  btn.setAttribute('aria-expanded', String(!!navGroupsOpen[cfg.id]));
+  btn.onclick=()=>{ navGroupsOpen[cfg.id]=!navGroupsOpen[cfg.id]; navGroupSync(cfg.id); };
+  btn.innerHTML='<span class="chev" aria-hidden="true">'+(navGroupsOpen[cfg.id]?'▾':'▸')+'</span><span>'+esc(cfg.label)+'</span>';
+  const sub=document.createElement('div');
+  sub.className='nav-sub'+(navGroupsOpen[cfg.id]?' open':''); sub.dataset.group=cfg.id;
+  cfg.items.forEach(it=>{
+    const b=document.createElement('button'); b.type='button'; b.id=it.id; b.textContent=it.label; b.onclick=it.onClick;
+    if(it.active()) b.classList.add('on');
+    sub.appendChild(b);
+  });
+  if(hasActive) btn.classList.add('on');
+  anchor.after(btn, sub);
+  if(cfg.replaceAnchor) anchor.style.display='none';
+}
+function atfNav(){
+  const nav=$('nav'); if(!nav) return;
+  const r=[...nav.querySelectorAll('button')].find(b=>b.getAttribute('onclick')==`go('${SEC.r}')`||b.dataset.group==='roule');
+  if(!r) return;
+  const unitKey=(typeof UNIT_CFG!=='undefined'&&UNIT_CFG&&['bande','couture','roule'].includes(UNIT_CFG.key))?UNIT_CFG.key:null;
+  if(unitKey){
+    if($('atf_couture')) return;
+    r.after(...[['bande','Production découpe bande'],['couture','Production couture'],['roule','Production matelas roulé']].map(([k,t])=>{const b=document.createElement('button');b.id='atf_'+k;b.textContent=t;b.onclick=()=>mmVue(k);return b}));
+    return;
+  }
+  if(nav.querySelector('.nav-sub[data-group="roule"]')) return;
+
+  // Groupe: Production Atelier Roulé
+  const rouleAnchor=r;
+  buildNavGroup(nav, rouleAnchor, {
+    id:'roule', label:SEC.r, replaceAnchor:true, active:()=>typeof sec!=='undefined'&&sec==='r',
+    items:[
+      {id:'atf_bande', label:'Production découpe bande', onClick:()=>mmVue('bande'), active:()=>typeof atf!=='undefined'&&atf==='bande'&&typeof sec!=='undefined'&&sec==='r'},
+      {id:'atf_couture', label:'Production couture', onClick:()=>mmVue('couture'), active:()=>typeof atf!=='undefined'&&atf==='couture'&&typeof sec!=='undefined'&&sec==='r'},
+      {id:'atf_roule', label:'Production Matelas', onClick:()=>mmVue('roule'), active:()=>typeof atf!=='undefined'&&atf==='roule'&&typeof sec!=='undefined'&&sec==='r'},
+    ]
+  });
+
+  // Groupe: Atelier production Mousse Client (d2)
+  const d2btn=[...nav.querySelectorAll('button')].find(b=>b.getAttribute('onclick')==`go('${SEC.d2}')`&&!b.closest('.nav-sub'));
+  buildNavGroup(nav, d2btn, {
+    id:'mclient', label:'Atelier production Mousse Client', replaceAnchor:true,
+    items:[
+      {id:'atf_grat_client', label:'Atelier grattage mousse client', onClick:()=>{ if(typeof sec==='undefined'||sec!=='b'){ go(SEC.b); setTimeout(()=>{ if(typeof mmVue==='function') mmVue('grat'); },0); } else mmVue('grat'); }, active:()=>false},
+      {id:'atf_coupage_client', label:'Atelier coupage mousse client', onClick:()=>go(SEC.d2), active:()=>typeof sec!=='undefined'&&sec==='d2'},
+    ]
+  });
+
+  // Groupe: Atelier production Mousse Roulé (d1)
+  const d1btn=[...nav.querySelectorAll('button')].find(b=>b.getAttribute('onclick')==`go('${SEC.d1}')`&&!b.closest('.nav-sub'));
+  buildNavGroup(nav, d1btn, {
+    id:'mroule', label:'Atelier production Mousse Roulé', replaceAnchor:true,
+    items:[
+      {id:'atf_grat_roule', label:'Atelier grattage mousse Roulé', onClick:()=>{ if(typeof sec==='undefined'||sec!=='b'){ go(SEC.b); setTimeout(()=>{ if(typeof mmVue==='function') mmVue('grat'); },0); } else mmVue('grat'); }, active:()=>false},
+      {id:'atf_coupage_roule', label:'Atelier coupage mousse Roulé', onClick:()=>go(SEC.d1), active:()=>typeof sec!=='undefined'&&sec==='d1'},
+    ]
+  });
+}
 const renderAtf=render;render=function(){renderAtf.apply(this,arguments);atfNav()};atfNav();
 /* Base des dimensions de matelas : alimentée automatiquement par la production */
 function mmRef(d){return 'M-'+mmD(d)}

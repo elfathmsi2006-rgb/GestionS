@@ -4,8 +4,8 @@
 :root{color-scheme:light;--bg:#f3f5f7;--card:#fff;--ink:#17212b;--soft:#64727f;--line:#e2e7ec;--ac:#146c43;--on:#fff}
 @media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#0f1418;--card:#171e24;--ink:#e8eef2;--soft:#9aabb8;--line:#29343d;--ac:#4cc38a;--on:#06210f}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--ink);font:14px/1.5 "Segoe UI",system-ui,sans-serif}
-header{background:var(--card);border-bottom:1px solid var(--line);padding:18px 28px}h1{margin:0;font-size:20px}p{margin:6px 0 0;color:var(--soft)}
-main{max-width:1180px;padding:24px 28px}h2{font-size:16px;margin:18px 0 10px}
+header{background:var(--card);border-bottom:1px solid var(--line);padding:14px 28px}h1{margin:0;font-size:20px}p{margin:6px 0 0;color:var(--soft)}
+main{max-width:1180px;padding:14px 28px}h2{font-size:16px;margin:12px 0 8px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:14px}
 a.card{display:block;background:var(--card);border:1px solid var(--line);border-top:3px solid var(--ac);border-radius:12px;padding:16px;text-decoration:none;color:inherit;box-shadow:0 1px 3px #0000000d}
 a.card:hover{border-color:var(--ac)}a.card b{display:block;font-size:15px;margin-bottom:4px}a.card span{color:var(--soft);font-size:13px}
@@ -16,30 +16,28 @@ code{background:var(--card);border:1px solid var(--line);border-radius:4px;paddi
 <p>Une base commune (<code>stockOuate1</code>), un catalogue d’articles commun, une vue filtrée par atelier/magasin, et une consolidation automatique en temps réel.</p></header>
 <main>
 <h2>Accès recommandé</h2>
-<div class="grid"><a class="card conso" href="suite.html"><b>Suite unifiée (une seule page)</b><span>Bascule instantanée entre ateliers, magasins et consolidation dans un même document : base garantie partagée.</span></a>
-<a class="card conso" href="consolidation.html"><b>Consolidation automatique</b><span>Tableau de bord global, synthèse par unité, rapports, états, stock et contrôle.</span></a></div>
+<div class="grid"><a class="card conso" href="app.html?u=consolidation"><b>Consolidation automatique</b><span>Tableau de bord global, synthèse par unité, rapports, états, stock et contrôle.</span></a></div>
 <h2>Ateliers</h2>
 <div class="grid">
-<a class="card" href="atelier-ouate.html"><b>Atelier ouate</b><span>Production ouate, stock de l’atelier, transferts.</span></a>
-<a class="card" href="atelier-ouatinage.html"><b>Atelier ouatinage</b><span>Production ouatinage, stock de l’atelier, transferts.</span></a>
-<a class="card" href="atelier-fibre.html"><b>Atelier fibre cardée</b><span>Fibre cardée, stock de l’atelier, transferts.</span></a>
-<a class="card" href="atelier-blocs.html"><b>Atelier blocs mousse</b><span>Production blocs, mousse au cm, stock et transferts.</span></a>
-<a class="card" href="atelier-decoupe_roule.html"><b>Atelier découpe roulé</b><span>Découpe roulé, stock et transferts.</span></a>
-<a class="card" href="atelier-decoupe_clients.html"><b>Atelier découpe clients</b><span>Découpe clients, stock et transferts.</span></a>
-<a class="card" href="atelier-roule.html"><b>Atelier roulé</b><span>Production matelas roulé, stock et transferts.</span></a>
-<a class="card" href="atelier-bande.html"><b>Atelier découpe bande</b><span>Production découpe bande, stock et transferts.</span></a>
-<a class="card" href="atelier-couture.html"><b>Atelier couture</b><span>Production couture, stock et transferts.</span></a>
+<a class="card" href="app.html?u=ouate"><b>Atelier ouate</b><span>Production ouate, stock de l’atelier, transferts.</span></a>
+<a class="card" href="app.html?u=ouatinage"><b>Atelier ouatinage</b><span>Production ouatinage, stock de l’atelier, transferts.</span></a>
+<a class="card" href="app.html?u=fibre"><b>Atelier fibre cardée</b><span>Fibre cardée, stock de l’atelier, transferts.</span></a>
+<a class="card" href="app.html?u=blocs"><b>Atelier blocs mousse</b><span>Production blocs, mousse au cm, stock et transferts.</span></a>
+<a class="card" href="app.html?u=decoupe_roule"><b>Atelier découpe roulé</b><span>Découpe roulé, stock et transferts.</span></a>
+<a class="card" href="app.html?u=decoupe_clients"><b>Atelier découpe clients</b><span>Découpe clients, stock et transferts.</span></a>
+<a class="card" href="app.html?u=roule"><b>Atelier roulé</b><span>Production matelas roulé, stock et transferts.</span></a>
+<a class="card" href="app.html?u=bande"><b>Atelier découpe bande</b><span>Production découpe bande, stock et transferts.</span></a>
+<a class="card" href="app.html?u=couture"><b>Atelier couture</b><span>Production couture, stock et transferts.</span></a>
 </div>
 <h2>Magasins</h2>
 <div class="grid">
-<a class="card" href="atelier-mag_central.html"><b>Magasin central</b><span>Stock, inventaire, réceptions.</span></a>
-<a class="card" href="atelier-mag_accessoires.html"><b>Magasin accessoires</b><span>Stock, inventaire, réceptions.</span></a>
-<a class="card" href="atelier-mag_fibre.html"><b>Magasin fibre</b><span>Stock, inventaire, réceptions.</span></a>
-<a class="card" href="atelier-mag_pf.html"><b>Magasin produit fini</b><span>Stock, inventaire, réceptions.</span></a>
-<a class="card" href="atelier-mag_pf_roule.html"><b>Magasin produit fini roulé</b><span>Stock, inventaire, réceptions.</span></a>
+<a class="card" href="app.html?u=mag_central"><b>Magasin central</b><span>Stock, inventaire, réceptions.</span></a>
+<a class="card" href="app.html?u=mag_accessoires"><b>Magasin accessoires</b><span>Stock, inventaire, réceptions.</span></a>
+<a class="card" href="app.html?u=mag_fibre"><b>Magasin fibre</b><span>Stock, inventaire, réceptions.</span></a>
+<a class="card" href="app.html?u=mag_pf"><b>Magasin produit fini</b><span>Stock, inventaire, réceptions.</span></a>
+<a class="card" href="app.html?u=mag_pf_roule"><b>Magasin produit fini roulé</b><span>Stock, inventaire, réceptions.</span></a>
 </div>
 <h2>Référence</h2>
-<div class="grid"><a class="card" href="stock_production_acces_utilisateurs.html"><b>Application complète d’origine</b><span>Tous les modules réunis, sans filtre d’unité.</span></a></div>
+<div class="grid"><a class="card" href="app.html"><b>Version complète</b><span>Tous les modules réunis, sans filtre d’unité.</span></a></div>
 </main>
-<p class="note">Pour partager la base entre plusieurs fichiers d’ateliers, ouvrez-les depuis une même origine (serveur statique local, par exemple <code>http://localhost:8765/index.html</code>). La suite unifiée (<code>suite.html</code>) fonctionne aussi en ouvrant directement le fichier : elle conserve la même base en mémoire à chaque bascule d’atelier.</p>
 </body></html>
